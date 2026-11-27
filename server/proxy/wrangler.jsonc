@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mac-translator-proxy",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "QuotaLedger" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaLedger"] }],
+  "vars": {
+    "REQUESTS_PER_MINUTE": "50",
+    "CAPTION_SECONDS_PER_DAY": "3600",
+    "DOCUMENTS_PER_DAY": "10",
+    "GLOBAL_DAILY_USD": "3",
+    "DOCUMENT_TOKEN_TTL_SECONDS": "7200"
+  }
+}

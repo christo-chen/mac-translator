@@ -1,0 +1,29 @@
+Bundled dictionary acknowledgements
+
+ECDICT — https://github.com/skywind3000/ECDICT
+Licence: MIT. See ECDICT-MIT.txt for the upstream copyright notice and terms.
+The app converts the upstream CSV into SQLite and builds a Chinese reverse index.
+
+Open English WordNet 2025 — https://github.com/globalwordnet/english-wordnet
+Licence: Creative Commons Attribution 4.0 International, with the underlying
+Princeton WordNet attribution and licence retained. Attribution: Princeton
+University WordNet and the Open English WordNet Team / Community.
+See OEWN-2025-LICENSE.txt and Princeton-WordNet.txt.
+Changes: SQLite conversion; retained lexical entries, sense order, definitions,
+synset membership and at most one example per synset. Other relations omitted.
+
+CC-CEDICT — https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+Published by MDBG and maintained by the CC-CEDICT community. Derived from
+CEDICT, copyright (C) 1997, 1998 Paul Andrew Denisowski.
+Licence: Creative Commons Attribution-ShareAlike 4.0 International.
+The CC-CEDICT SQLite representation is distributed under the same CC BY-SA 4.0
+licence. See CC-CEDICT-BY-SA-4.0.txt and the official download page above.
+Changes: SQLite conversion of traditional/simplified text, pinyin and glosses;
+display converts numbered pinyin to tone marks and removes internal markup.
+The exact source date and SHA-256 are recorded in build-info.json alongside this
+notice and displayed in the app's dictionary acknowledgements.
+
+Oxford dictionaries are read only from the user's installed macOS resources.
+No Oxford dictionary data or original exports are distributed in this app.
+Test fixtures are independently authored synthetic examples, not system exports.
+DeepSeek is an external service; its terms apply to network AI requests.

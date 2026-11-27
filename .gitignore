@@ -1,0 +1,54 @@
+# macOS
+.DS_Store
+
+# Xcode / Swift
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+
+# 词库和生成的数据
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal
+*.db
+ecdict*.csv
+stardict*.csv
+*.7z
+*.gz
+*.tar
+*.zip
+
+# 构建时生成的 App 图标
+App/Resources/AppIcon.icns
+App/Resources/Licenses/build-info.json
+App/Resources/Licenses/APP-MIT.txt
+App/Resources/Licenses/THIRD_PARTY_NOTICES.md
+
+# 密钥和本地配置
+.env
+.env.*
+*.key
+
+# Python
+__pycache__/
+.venv/
+
+# Local signing team; never commit personal signing configuration
+App/Config/Local.xcconfig*
+!App/Config/Local.xcconfig.example
+*.xcresult/
+
+# Local Workers development and generated output
+node_modules/
+.wrangler/
+dist/
+coverage/
+server/proxy/node_modules/
+server/proxy/dist/
+server/proxy/.wrangler/
+server/proxy/.dev.vars*
+server/proxy/coverage/
