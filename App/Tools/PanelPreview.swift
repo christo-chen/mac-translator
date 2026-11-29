@@ -42,6 +42,14 @@ private actor PreviewSearchAccess: DictionarySettingsAccess {
         .init(query: query,rows: filtered && !query.isEmpty ? [query+" dictionary"] : ["Wikipedia","Oxford Dictionary of English","牛津英汉汉英词典"])
     }
 }
+private struct PreviewUpdateFetcher: UpdateFetching {
+    let mode: Int
+    func latest() async throws -> AppRelease? {
+        if mode == 2 { throw UpdateFailure.response }
+        if mode == 1 { return nil }
+        return AppRelease(version: "0.3.0",url: URL(string: "https://github.com/christo-chen/mac-translator/releases/tag/v0.3.0")!)
+    }
+}
 @main struct PanelPreview {
     @MainActor static func save<V: View>(_ view: V,name: String,scheme: String,root: URL,size: CGSize,measured: (() -> CGFloat)? = nil) async throws -> [String: Any] {
         let host = NSHostingView(rootView: view.environment(\.colorScheme,scheme == "dark" ? .dark : .light))
@@ -111,13 +119,13 @@ private actor PreviewSearchAccess: DictionarySettingsAccess {
         return result
     }
     @MainActor static func task10(_ dictionary: LocalDictionary,scheme: String,root: URL,temporary: URL) async throws -> [[String: Any]] {
-        let samples = try JSONDecoder().decode([String:String].self,from: Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/OxfordChinese.json")))
+        let samples = UITestDictionaryFixtures.bilingual
         var records: [[String:Any]] = []
         for stage in ["panel","detail"] {
             let model = QueryModel(dictionary: dictionary,oxford: OxfordDictionary(fixtures: samples),deepSeek: DeepSeekEngine(transport: PreviewTransport()),keyProvider: { "" })
             model.text = "省略"; model.changed()
-            for _ in 0..<200 { if !model.chineseCandidates.isEmpty && model.oxford != nil { break }; try await Task.sleep(nanoseconds: 5_000_000) }
-            guard model.chineseCandidates.first?.word == "omit",model.oxford != nil else { throw AppFailure("中文离屏反查／牛津未就绪") }
+            for _ in 0..<200 { if !model.chineseCandidates.isEmpty { break }; try await Task.sleep(nanoseconds: 5_000_000) }
+            guard model.chineseCandidates.first?.word == "omit" else { throw AppFailure("中文离屏反查／牛津未就绪") }
             if stage == "detail" {
                 model.confirm()
                 for _ in 0..<200 { if model.detail?.offlineRevision ?? 0 > 0,model.detail?.aiRetry == true { break }; try await Task.sleep(nanoseconds: 5_000_000) }
@@ -131,7 +139,7 @@ private actor PreviewSearchAccess: DictionarySettingsAccess {
             records.append(try await save(view,name: "task10-chinese-"+stage,scheme: scheme,root: root,size: CGSize(width: 360,height: 600),measured: { measured }))
             model.hide()
         }
-        let oxford = ChineseOxfordView(raw: samples["发展"]!).padding(Theme.padding).frame(width: 360).fixedSize(horizontal: false,vertical: true).font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
+        let oxford = ChineseOxfordView(raw: samples["省略"]!).padding(Theme.padding).frame(width: 360).fixedSize(horizontal: false,vertical: true).font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
         let host = NSHostingView(rootView: oxford); host.layoutSubtreeIfNeeded()
         records.append(try await save(oxford,name: "task10-chinese-oxford",scheme: scheme,root: root,size: host.fittingSize))
         return records
@@ -307,12 +315,125 @@ private actor PreviewSearchAccess: DictionarySettingsAccess {
         let quota = try await save(SettingsView(model: settings,loadOnAppear: false),name: "task17-quota",scheme: scheme,root: root,size: CGSize(width: Theme.settingsWidth,height: Theme.settingsHeight))
         return [funding,quota]
     }
+    @MainActor static func task20(scheme: String,root: URL) async throws -> [[String:Any]] {
+        let config = UpdateConfiguration(repository: "christo-chen/mac-translator",currentVersion: "0.2.0")
+        let updates = UpdateModel(configuration: config,fetcher: PreviewUpdateFetcher(mode: 0))
+        await updates.check(automatic: true)
+        let dictionary = try LocalDictionary(path: root.appendingPathComponent("Resources/ecdict.sqlite").path)
+        let model = QueryModel(dictionary: dictionary,oxford: OxfordDictionary(disabled: true),deepSeek: DeepSeekEngine(transport: PreviewTransport()),english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),showDictionaryRecommendation: false,keyProvider: { "" })
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Task20-"+UUID().uuidString+".plist")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var measured: CGFloat = 600
+        let view = QueryView(model: model,preferences: PanelPreferences(store: PanelPreferenceFile(url: file)),presentation: PanelPresentation(),overview: PanelOverview(),updates: updates,kind: .menu,actions: PanelActions(),hide: {},resized: { measured = $0 })
+        var records = [try await save(view,name: "task20-update-menu",scheme: scheme,root: root,size: CGSize(width: 360,height: 600),measured: { measured })]
+        for (name,mode) in [("available",0),("current",1),("failed",2)] {
+            let status = UpdateModel(configuration: config,fetcher: PreviewUpdateFetcher(mode: mode));await status.check(automatic: false)
+            let settings = VStack(alignment: .leading,spacing: Theme.padding) {
+                SectionLabel("更新")
+                UpdateSettingsSection(updates: status)
+            }.padding(Theme.padding).frame(width: 520,height: 220,alignment: .top).font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
+            records.append(try await save(settings,name: "task20-update-"+name,scheme: scheme,root: root,size: CGSize(width: 520,height: 220)))
+        }
+        let sample = "plim | plɪm | noun ① 绒纸 róngzhǐ PHRASAL VERBS plim past verb = plim byplim round intransitive or transitive verb British = plim around A."
+        let phrases = OxfordRecordsView(entries: OxfordRecordPresentation.entries(.legacy(sample),chinese: false),chinese: false,expandedInitially: true).padding(Theme.padding).frame(width: 360,height: 280,alignment: .top).font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
+        records.append(try await save(phrases,name: "task20-phrases",scheme: scheme,root: root,size: CGSize(width: 360,height: 280)))
+        return records
+    }
+    @MainActor static func task19Layers(scheme: String,root: URL,phrasesOnly: Bool = false) async throws -> [[String:Any]] {
+        let raw = "plim | plɪm | A. noun ① uncountable (imaginary brightness) 绒光 róngguāng ▸ A paper lamp glows. 纸灯亮 liàng。 B. intransitive verb ① informal (fold away) 绒跑 róngpǎo C. transitive verb ① 绒折 róngzhé PHRASAL VERBS plim away verb ① 绒跑 róngpǎo ② 绒折 róngzhé ③ 绒入 róngrù plim into verb ① 绒入 róngrù plim aside verb ① unknown-label 绒纸 róngzhǐ"
+        let sample = phrasesOnly ? "plim | plɪm | A. noun ① 绒纸 róngzhǐ B. intransitive verb ① 绒跑 róngpǎo C. transitive verb ① 绒折 róngzhé PHRASAL VERBS plim about verb British informal = plim around withplim across verb ① Motor Vehicles 绒入 róngrù ② 绒折 róngzhé plim round verb = plim acrossplim in verb [plim something in, plim in something] ① Printing 绒入 róngrù ② 绒跑 róngpǎo plim by verb ▸ We plim by. 我们路过。" : raw
+        let entries = OxfordRecordPresentation.entries(.legacy(sample),chinese: false)
+        var snapshots: [[String:Any]] = []
+        for expanded in [false,true] {
+            let view = ScrollView {
+                VStack(alignment: .leading,spacing: Theme.padding) {
+                    SectionLabel("牛津词典详解")
+                    OxfordRecordsView(entries: entries,chinese: false,expandedInitially: expanded)
+                    BrutalRule()
+                    SectionLabel("常用短语")
+                    Text("plim the paper　绒折纸片").font(Theme.font(Theme.body))
+                }.padding(Theme.padding)
+            }.frame(width: 360,height: 600).font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
+            var saved = try await save(view,name: (phrasesOnly ? "task19-phrases-" : "task19-layers-")+(expanded ? "expanded" : "collapsed"),scheme: scheme,root: root,size: CGSize(width: 360,height: 600))
+            saved["main_parts"] = entries.flatMap(\.parts).count
+            saved["phrase_rows"] = entries.flatMap(\.supplements).count
+            saved["fallback_rows"] = entries.flatMap(\.supplements).filter(\.isFallback).count
+            snapshots.append(saved)
+        }
+        return snapshots
+    }
+    @MainActor static func task19(scheme: String,root: URL) async throws -> [[String:Any]] {
+        var snapshots: [[String:Any]] = []
+        func circle(_ n: Int) -> String { String(UnicodeScalar(n <= 20 ? 0x245F+n : n <= 35 ? 0x3251+n-21 : 0x32B1+n-36)!) }
+        for stage in ["english-collapsed","english-expanded","readings-collapsed","readings-expanded"] {
+            let chinese = stage.hasPrefix("readings"),expanded = stage.hasSuffix("expanded")
+            let records: [OxfordRecord]
+            if chinese {
+                records = ["rá","rǎ"].enumerated().map { index,reading in
+                    let body = (1...6).map { n in "\(circle(n)) an imaginary paper boat \(index+1)-\(n)"+(n == 1 ? " ▸ We folded a boat. 我们折了纸船。 ▸ A paper star turns. 纸星转动。" : "") }.joined(separator: " ")
+                    return OxfordRecord(headword: "绒略 "+reading,rawHeadword: "绒略",definition: "绒略 "+reading+" noun "+body)
+                }
+            } else {
+                let body = [1,2,3,20,21,35,36,50].map { n in "\(circle(n)) (imaginary folding) 绒跑 rǒnɡ pǎo «paper boat» ‹lantern› ▸ The moon boat glides. 月亮船漂着 piāozhe。 ▸ A paper star turns. 纸星转动。" }.joined(separator: " ")
+                let forms = "present participle plimming past tense plam past participle plum"
+                records = [OxfordRecord(headword: "plim",rawHeadword: "plim",definition: "plim | plɪm | A. verb "+forms+" "+body+" B. transitive verb "+forms+" ① 绒折 rónɡ zhé ▸ We fold a star. 我们折星星。")]
+            }
+            let entries = OxfordRecordPresentation.entries(.init(records: records),chinese: chinese)
+            let view = ScrollView {
+                VStack(alignment: .leading,spacing: Theme.padding) {
+                    SectionLabel(chinese ? "牛津汉英" : "牛津词典详解")
+                    OxfordRecordsView(entries: entries,chinese: chinese,expandedInitially: expanded)
+                }.padding(Theme.padding)
+            }.frame(width: PanelGeometry.width,height: PanelGeometry.maximumHeight)
+                .font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).background(Theme.paper)
+            var saved = try await save(view,name: "task19-layout-"+stage,scheme: scheme,root: root,size: CGSize(width: 360,height: 600))
+            saved["visible_senses"] = entries.flatMap { $0.parts.map { $0.visibleSenses(expanded: expanded).count } }
+            saved["button_titles"] = entries.flatMap { $0.parts.compactMap { $0.buttonTitle(expanded: expanded) } }
+            snapshots.append(saved)
+        }
+        let dictionary = try LocalDictionary(path: root.appendingPathComponent("Resources/ecdict.sqlite").path)
+        for (stage,term) in [("panel-english","commit"),("panel-chinese","苹果")] {
+            let model = QueryModel(dictionary: dictionary,oxford: OxfordDictionary(fixtures: [:],recordsProvider: { _ in preconditionFailure("Panel preview must never query OCD") }),deepSeek: DeepSeekEngine(transport: PreviewTransport()),english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),keyProvider: { "" })
+            model.text = term;model.changed()
+            for _ in 0..<200 { if !model.result.isEmpty || !model.chineseCandidates.isEmpty { break };try await Task.sleep(nanoseconds: 5_000_000) }
+            let preferenceFile = FileManager.default.temporaryDirectory.appendingPathComponent("Task19Preview-"+UUID().uuidString+".plist")
+            defer { try? FileManager.default.removeItem(at: preferenceFile) }
+            let preferences = PanelPreferences(store: PanelPreferenceFile(url: preferenceFile))
+            var height: CGFloat = 600
+            let view = QueryView(model: model,preferences: preferences,presentation: PanelPresentation(),overview: PanelOverview(),kind: .menu,actions: PanelActions(),hide: {},resized: { height = $0 })
+            snapshots.append(try await save(view,name: "task19-layout-"+stage,scheme: scheme,root: root,size: CGSize(width: 360,height: 600),measured: { height }))
+            model.hide()
+        }
+        return snapshots
+    }
     @MainActor static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("MacTranslatorPreview-"+UUID().uuidString,isDirectory: true)
         try FileManager.default.createDirectory(at: temporary,withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
         NSApplication.shared.setActivationPolicy(.prohibited)
+        if CommandLine.arguments.contains("--task20-only") {
+            var records: [[String:Any]] = []
+            for scheme in ["light","dark"] { records += try await task20(scheme: scheme,root: root) }
+            try JSONSerialization.data(withJSONObject: ["method":"synthetic offscreen views; no real dictionary screenshots or network","snapshots":records],options: [.prettyPrinted,.sortedKeys]).write(to: root.appendingPathComponent("build/task20-preview.json"))
+            return
+        }
+        if CommandLine.arguments.contains("--task19-layers-only") || CommandLine.arguments.contains("--task19-phrases-only") {
+            let phrasesOnly = CommandLine.arguments.contains("--task19-phrases-only")
+            var records: [[String:Any]] = []
+            for scheme in ["light","dark"] { records += try await task19Layers(scheme: scheme,root: root,phrasesOnly: phrasesOnly) }
+            try JSONSerialization.data(withJSONObject: ["method":"offscreen synthetic records; not desktop UI verification","snapshots":records],options: [.prettyPrinted,.sortedKeys]).write(to: root.appendingPathComponent(phrasesOnly ? "build/task19-phrases-preview.json" : "build/task19-layers-preview.json"))
+            return
+        }
+        if CommandLine.arguments.contains("--task19-only") {
+            var records: [[String:Any]] = []
+            for scheme in ["light","dark"] {
+                NSApplication.shared.appearance = NSAppearance(named: scheme == "dark" ? .darkAqua : .aqua)
+                records += try await task19(scheme: scheme,root: root)
+            }
+            try JSONSerialization.data(withJSONObject: ["method":"offscreen synthetic records; not desktop UI verification","snapshots":records],options: [.prettyPrinted,.sortedKeys]).write(to: root.appendingPathComponent("build/task19-layout-preview.json"))
+            return
+        }
         let dictionary = try LocalDictionary(path: root.appendingPathComponent("Resources/ecdict.sqlite").path)
         let engine = DeepSeekEngine(transport: PreviewTransport())
         var records: [[String: Any]] = []
@@ -342,7 +463,6 @@ private actor PreviewSearchAccess: DictionarySettingsAccess {
                 if fixture == "word" {
                     model.text = "duplicates"; model.changed()
                     for _ in 0..<100 { if !model.result.isEmpty { break }; try await Task.sleep(nanoseconds: 5_000_000) }
-                    model.oxford = "Synthetic dictionary detail for the offline layout preview."
                 } else if fixture != "empty" {
                     model.text = "Please close the window before you leave."; model.changed()
                     model.translation = "离开前，请记得关上窗户。"

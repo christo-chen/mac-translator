@@ -54,20 +54,20 @@ private struct Task12PanelStore: PanelPreferenceStore {
         for kind in [QueryPanelKind.menu,.result] {
             let fixture = try Task12DictionaryFixture(kind: kind); defer { fixture.close() }
             let model = fixture.model
-            try await helper.waitFor { model.oxford != nil && !model.result.isEmpty }
+            try await helper.waitFor { !model.result.isEmpty }
             fixture.source.set([OxfordDictionary.englishIdentifier,OxfordDictionary.thesaurusIdentifier])
             let reads = fixture.source.reads
             fixture.panel.show()
-            try await helper.waitFor { fixture.source.reads > reads && model.missingDictionaries == [.bilingual] && model.oxford == nil }
+            try await helper.waitFor { fixture.source.reads > reads && model.missingDictionaries == [.bilingual] }
             XCTAssertEqual(fixture.source.reads,reads+1)
             XCTAssertFalse(fixture.source.lastReadOnMain)
             XCTAssertEqual(SystemDictionaryStatus.hint(for: model.missingDictionaries),"启用系统牛津词典可查看详解")
             XCTAssertEqual(model.text,"commit"); XCTAssertFalse(model.result.isEmpty)
             fixture.source.set(SystemDictionaryKind.allCases.map(\.identifier))
             fixture.panel.show()
-            try await helper.waitFor { model.missingDictionaries.isEmpty && model.oxford != nil }
+            try await helper.waitFor { model.missingDictionaries.isEmpty }
             XCTAssertEqual(fixture.source.reads,reads+2)
-            let loads = await fixture.bilingual.loadCount; XCTAssertEqual(loads,2)
+            let loads = await fixture.bilingual.loadCount; XCTAssertEqual(loads,0)
         }
     }
     func testUnchangedAndReorderedStatusesKeepAllThreeLoadedResources() async throws {
@@ -110,12 +110,12 @@ private struct Task12PanelStore: PanelPreferenceStore {
         fixture.source.set([]); fixture.panel.show()
         try await helper.waitFor { detail.missingDictionaries.count == 3 && detail.oxford == nil }
         fixture.panel.window.contentView = nil // Back's snapshot is a model assertion; no live field editor is needed.
-        XCTAssertTrue(model.back()); XCTAssertNil(model.oxford)
+        XCTAssertTrue(model.back()); XCTAssertNil(model.detail)
     }
     func testBackgroundRefreshAppliesToCurrentQueryAndDoesNotRewriteInput() async throws {
         let fixture = try Task12DictionaryFixture(); defer { fixture.close() }
         let model = fixture.model,helper = DetailTests()
-        try await helper.waitFor { model.oxford != nil }
+        try await helper.waitFor { !model.result.isEmpty }
         let gate = DispatchSemaphore(value: 0); defer { gate.signal() }
         fixture.source.set([],gate: gate)
         let reads = fixture.source.reads
@@ -125,7 +125,7 @@ private struct Task12PanelStore: PanelPreferenceStore {
         model.acceptUserText("crime")
         let inputRevision = model.externalTextRevision
         gate.signal()
-        try await helper.waitFor { model.result.entries.first?.word == "crime" && model.missingDictionaries.count == 3 && model.oxford == nil }
+        try await helper.waitFor { model.result.entries.first?.word == "crime" && model.missingDictionaries.count == 3 }
         XCTAssertEqual(model.text,"crime"); XCTAssertEqual(model.externalTextRevision,inputRevision)
         XCTAssertFalse(fixture.source.lastReadOnMain)
     }
@@ -142,7 +142,7 @@ private struct Task12PanelStore: PanelPreferenceStore {
         fixture.panel.window.contentView = nil
         model.hide(); fixture.panel.window.orderOut(nil)
         fixture.panel.show()
-        try await helper.waitFor { model.detail == nil && model.oxford != nil && model.missingDictionaries.isEmpty }
+        try await helper.waitFor { model.detail == nil && model.missingDictionaries.isEmpty }
         let loads = await fixture.bilingual.loadCount; XCTAssertEqual(loads,2)
     }
 }

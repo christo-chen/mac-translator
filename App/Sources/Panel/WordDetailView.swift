@@ -31,7 +31,7 @@ struct WordDetailView<Head: View>: View {
                     if !detail.chineseWords.isEmpty {
                         section("英文对应词") { ChineseWordRows(entries: detail.chineseWords,identifierPrefix: "query.detail.zh.candidate",open: model.openDetail) }
                     }
-                    if let raw = detail.oxford { section("牛津汉英") { ChineseOxfordView(raw: raw,exampleLimit: .max,showHeader: false) }.detailContainer("oxford") }
+                    if detail.oxfordLookup != nil { section("牛津汉英") { OxfordRecordsView(entries: detail.oxfordPresentation,chinese: true).id(detail.presentationRevision) }.detailContainer("oxford") }
                     else if detail.usesCEDICT { section("汉英释义") { CEDICTView(entries: detail.cedictEntries,collected: detail.cedictWords,identifier: "query.detail.cedict",open: model.openDetail) } }
                     else { hints([.bilingual]) }
                 }.detailContainer("zh")
@@ -54,8 +54,8 @@ struct WordDetailView<Head: View>: View {
                     }.padding(Theme.padding).frame(maxWidth: .infinity,alignment: .leading)
                 }
             } else {
-                if let oxford = detail.oxford {
-                    section("牛津词典详解") { OxfordView(raw: oxford,exampleLimit: .max) }.detailContainer("oxford")
+                if detail.oxfordLookup != nil {
+                    section("牛津词典详解") { OxfordRecordsView(entries: detail.oxfordPresentation,chinese: false).id(detail.presentationRevision) }.detailContainer("oxford")
                 }
                 else { hints([.bilingual]) }
                 let forms = (model.result.lemmas + model.result.entries).map(\.formsDescription).filter { !$0.isEmpty }

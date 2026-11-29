@@ -27,6 +27,7 @@ struct QueryView: View {
     @ObservedObject var preferences: PanelPreferences
     @ObservedObject var presentation: PanelPresentation
     @ObservedObject var overview: PanelOverview
+    @ObservedObject var updates: UpdateModel = .disabled()
     let kind: QueryPanelKind
     var actions: PanelActions
     var hide: () -> Void
@@ -38,6 +39,15 @@ struct QueryView: View {
             searchRow
             ScrollView {
                 VStack(spacing: 0) {
+                    if features,model.detail == nil,let release = updates.banner {
+                        HStack(spacing: 4) {
+                            Text("发现新版本 "+release.version).accessibilityIdentifier("updates.banner")
+                            Text("·")
+                            Button("前往下载") { if updates.configuration.safeDownload(release.url) { NSWorkspace.shared.open(release.url) } }.accessibilityIdentifier("updates.download")
+                            Text("·")
+                            Button("忽略此版本") { updates.ignore() }.accessibilityIdentifier("updates.ignore")
+                        }.font(Theme.font(Theme.caption)).buttonStyle(BrutalButtonStyle()).padding(Theme.compact).frame(maxWidth: .infinity,alignment: .leading)
+                    }
                     if features && model.showFundingNotice && !preferences.values.aiFundingHandled {
                         FundingNotice(acknowledge: { preferences.acknowledgeFunding() },settings: { preferences.acknowledgeFunding();actions.settings() })
                     }
@@ -220,10 +230,7 @@ struct QueryResultsView: View {
                         #endif
                 }
             }
-            if model.detail == nil,TextRouter.route(model.text) == .local || TextRouter.route(model.text) == .oxford,
-               !(TextRouter.route(model.text) == .oxford && model.oxford == nil && !model.cedictEntries.isEmpty) {
-                DictionaryHints(missing: model.missingDictionaries.count == 3 ? model.missingDictionaries : model.missingDictionaries.filter { $0 == .bilingual },open: { model.openDictionarySettings?() })
-            }
+
         }.font(Theme.font(Theme.body)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity,alignment: .leading)
             .textSelection(.enabled).resultCopy(model.copyText).environment(\.wholeEntryCopy,model.copyText)
             .coordinateSpace(name: "query.result.layout")
@@ -353,9 +360,6 @@ struct QueryResultsView: View {
                         #endif
                 }
             }.font(Theme.font(Theme.control,weight: .bold)).resultFrame("actions."+entry.word)
-            if !headOnly,entry.word == (model.result.lemmas+model.result.entries).first?.word,let oxford = model.oxford {
-                ExpandRow("牛津词典详解") { OxfordView(raw: oxford) }.id(model.text)
-            }
             if !headOnly,!entry.formsDescription.isEmpty { ExpandRow("词形变化") { Text(entry.formsDescription).resultCopy(entry.formsDescription).textSelection(.enabled).frame(maxWidth: .infinity,alignment: .leading) }.id(model.text+entry.word) }
         }.resultFrame("entry."+entry.word)
     }

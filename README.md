@@ -15,7 +15,7 @@ Swift 原生 macOS 菜单栏查词和翻译工具，支持离线词典、AI 翻�
 
 ### 安装
 
-1. 从 [GitHub Releases](https://github.com/christo-chen/mac-translator/releases) 下载 ZIP 和对应的 `.sha256` 文件。将两者放在同一目录，运行 `shasum -a 256 -c MacTranslator-0.1.0.zip.sha256` 校验。
+1. 从 [GitHub Releases](https://github.com/christo-chen/mac-translator/releases) 下载 ZIP 和对应的 `.sha256` 文件。将两者放在同一目录，运行 `shasum -a 256 -c MacTranslator-0.2.0.zip.sha256` 校验。
 2. 解压，把 `MacTranslator.app` 拖入“应用程序”。
 3. 本 App **未经苹果公证**。首次打开被拦截时，先尝试打开一次，再到“系统设置 → 隐私与安全性”点击“仍要打开”。参见 [Apple 的说明](https://support.apple.com/en-us/102445)。
 4. 若提示“已损坏”，先重新下载并核对校验和；仅在确认来自本项目且文件未被改动时，可在终端执行后重新打开：
@@ -35,6 +35,8 @@ xattr -dr com.apple.quarantine "/Applications/MacTranslator.app"
 牛津词典来自本机 macOS“词典”App，可免费启用并下载一次；本 App 内有引导，勾选和下载由您操作。未启用或未下载时，仍可使用随 App 构建的 ECDICT、Open English WordNet 和 CC-CEDICT。仓库和发布包不包含牛津词典数据或原文导出，测试使用人工编写的合成示例。
 
 ### AI 与隐私
+
+自动检查更新会访问 GitHub 公开接口，可在设置中关闭。
 
 发布版本未填自己的 API Key 时，AI 相关文字经开发者的中转服务发送给 DeepSeek；中转不记录请求或回复内容。免费服务按 UTC 日计量：同传精修每天 60 分钟、文档每天 10 份；每设备每分钟最多 50 次请求，开发者全局日预算耗尽后暂停，次日恢复。保守预算预占可能提前暂停，同传精修额度耗尽后自动用苹果翻译。
 
@@ -71,7 +73,7 @@ bash App/scripts/build.sh
 bash App/scripts/package-release.sh
 ```
 
-输出 `App/build/release/MacTranslator-0.1.0.zip` 及 `.zip.sha256`，同时检查 Release 测试入口、架构、最低系统与签名，不上传或公证。
+输出 `App/build/release/MacTranslator-0.2.0.zip` 及 `.zip.sha256`，同时检查 Release 测试入口、架构、最低系统与签名，不上传或公证。
 
 从私有开发仓库导出公开源码前，先提交准备导出的变更，再运行：
 
@@ -105,7 +107,7 @@ Mac Translator is a native macOS menu bar dictionary and translation app. It inc
 
 ### Install and permissions
 
-Download the ZIP and checksum from [Releases](https://github.com/christo-chen/mac-translator/releases). Verify with `shasum -a 256 -c MacTranslator-0.1.0.zip.sha256`, unzip and drag the app into Applications.
+Download the ZIP and checksum from [Releases](https://github.com/christo-chen/mac-translator/releases). Verify with `shasum -a 256 -c MacTranslator-0.2.0.zip.sha256`, unzip and drag the app into Applications.
 
 The app is **not notarized by Apple**. After an initial blocked launch, use System Settings → Privacy & Security → Open Anyway. See [Apple's guidance](https://support.apple.com/en-us/102445). If macOS reports damage, download again and verify the checksum first. Only for a trusted, intact download, the command above removes this app's quarantine attribute.
 
@@ -114,6 +116,8 @@ Accessibility is used for selection translation and dictionary setup guidance; S
 Enable the system Oxford dictionaries once in Apple's Dictionary app; the app includes guidance. ECDICT, Open English WordNet and CC-CEDICT provide offline alternatives. Oxford dictionary data and original exports are absent from this repository and release bundle; tests use authored synthetic examples.
 
 ### AI and privacy
+
+Automatic update checks contact the public GitHub API and can be turned off in Settings.
 
 Without a personal key, release builds send AI text through the developer's proxy to DeepSeek. The proxy does not log request or response content. The free allowance includes 60 caption-refinement minutes and 10 document sessions per UTC day, with 50 requests per device per minute and a shared daily developer budget. Reservations may pause service early; caption quota exhaustion falls back to Apple translation. Random identifiers and quota metadata have a seven-day retention window, daily summaries thirty days, cleaned on later requests.
 

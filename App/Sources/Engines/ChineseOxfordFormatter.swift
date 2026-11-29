@@ -22,7 +22,7 @@ enum ChineseOxfordFormatter {
         let flat = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let headword = String(flat.prefix { !$0.isWhitespace })
         let names = OxfordFormatter.partNames.keys.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern).joined(separator: "|")
-        let pattern = try! NSRegularExpression(pattern: "(?:^|(?<=\\s))(?:(?:[A-Z])\\.\\s+)?(\(names))\\b|([\\u2460-\\u2473])|(▸)")
+        let pattern = try! NSRegularExpression(pattern: "(?:^|(?<=\\s))(?:(?:[A-Z])\\.\\s+)?(\(names))\\b|([\\u2460-\\u2473\\u3251-\\u325F\\u32B1-\\u32BF])|(▸)")
         let ns = flat as NSString,matches = pattern.matches(in: flat,range: NSRange(location: 0,length: ns.length))
         let firstPart = matches.first { $0.range(at: 1).location != NSNotFound }
         let headerEnd = firstPart?.range.location ?? headword.utf16.count

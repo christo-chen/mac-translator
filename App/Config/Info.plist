@@ -9,6 +9,7 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+<key>UpdateRepository</key><string>$(UPDATE_REPOSITORY)</string>
 <key>AIProxyBaseURL</key><string>$(AI_PROXY_BASE_URL)</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>使用麦克风在设备上识别语音并显示同传字幕，音频不会保存或上传。</string>

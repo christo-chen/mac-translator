@@ -17,7 +17,15 @@ import Combine
     var allDictionariesAvailable: Bool { dictionaryStates.count == 3 && dictionaryStates.values.allSatisfy { $0 == .available } }
     let coreWords: [String]
     @Published var missingDictionaries: [SystemDictionaryKind] = []
-    @Published var oxford: String?
+    @Published private(set) var oxfordPresentation: [OxfordRecordPresentation.Entry] = []
+    @Published var oxfordLookup: OxfordLookup? {
+        didSet { oxfordPresentation = oxfordLookup.map { OxfordRecordPresentation.entries($0,chinese: isChinese) } ?? [] }
+    }
+    // Preserve the established single-text interface for history, copy and fixtures.
+    var oxford: String? {
+        get { oxfordLookup?.firstDefinition }
+        set { oxfordLookup = newValue.map(OxfordLookup.legacy) }
+    }
     @Published var phrases: [DictionaryEntry] = []
     @Published var synonyms: [ThesaurusFormatter.Group] = []
     @Published var english: [EnglishDictionaryFormatter.Part] = []
@@ -28,6 +36,7 @@ import Combine
     @Published var aiLoading = false
     @Published var aiRetry = false
     @Published var needsKey = false
+    @Published private(set) var presentationRevision = 0
     @Published private(set) var offlineRevision = 0
     @Published private(set) var aiRevision = 0
     private let dictionary: LocalDictionary
@@ -61,12 +70,12 @@ import Combine
         self.term = term; isChinese = TextRouter.route(term) == .oxford; isPhrase = TextRouter.route(term) != .oxford && term.split(separator: " ").count > 1; coreWords = PhraseExamples.coreWords(term)
         self.dictionary = dictionary; self.bilingual = bilingual; self.englishDictionary = english; self.thesaurus = thesaurus; self.wordnet = wordnet; self.cedict = cedict; self.engine = engine; self.cache = cache; self.keyProvider = keyProvider; self.exampleDelay = exampleDelay
     }
-    func start(entered: UInt64? = nil) {
-        cancel(); active = true; ticket = UUID(); let current = ticket
+    func start(entered: UInt64? = nil,initialBilingual: OxfordLookup? = nil) {
+        cancel(); active = true; ticket = UUID(); presentationRevision &+= 1; let current = ticket
         offlineStart = entered ?? Performance.now(); remaining = isChinese ? 2 : isPhrase ? 1 : 4
         cacheChecked = false; requestAllowed = false; requestExamples = []; aiRequestStarted = aiComplete
         pendingDictionaryParts = isChinese ? ["bilingual"] : isPhrase ? ["examples"] : ["bilingual","english","thesaurus"]
-        refreshDictionaries()
+        refreshDictionaries(initialBilingual: initialBilingual)
         if isChinese {
             aiLoading = aiText.isEmpty
             tasks.append(Task {
@@ -100,7 +109,7 @@ import Combine
         })
     }
     /// Reload only system-backed sections. Keep the AI stream, cache and local results intact.
-    func refreshDictionaries() {
+    func refreshDictionaries(initialBilingual: OxfordLookup? = nil) {
         guard active else { return }
         dictionaryTasks.forEach { $0.cancel() }; dictionaryTasks.removeAll()
         dictionaryTicket = UUID(); let lookup = dictionaryTicket,current = ticket
@@ -136,12 +145,12 @@ import Combine
                 maybeRequest(current)
             })
         } else if isChinese {
-            let choice = DictionaryFallback<String,([CEDICTEntry],Set<String>)>(update: { [self] native,open in
-                oxford = native
+            let choice = DictionaryFallback<OxfordLookup,([CEDICTEntry],Set<String>)>(update: { [self] native,open in
+                oxfordLookup = native
                 if let open { cedictEntries = open.0; cedictWords = open.1 }
             },complete: { [self] in finishedDictionaryPart("bilingual") })
             dictionaryTasks.append(Task {
-                let value = await bilingual.definition(term)
+                let value = if let initialBilingual,await bilingual.isEnabled() { initialBilingual } else { await bilingual.lookup(term) }
                 guard validDictionary(current,lookup) else { return }; choice.nativeCompleted(value)
             })
             dictionaryTasks.append(Task {
@@ -152,8 +161,8 @@ import Combine
         } else {
             dictionaryTasks.append(Task {
                 let roots = (try? await dictionary.wordForms([term.lowercased()]))?[term.lowercased()] ?? []
-                let value = await bilingual.definition(term,lemmas: roots)
-                guard validDictionary(current,lookup) else { return }; oxford = value; finishedDictionaryPart("bilingual")
+                let value = await bilingual.lookup(term,lemmas: roots)
+                guard validDictionary(current,lookup) else { return }; oxfordLookup = value; finishedDictionaryPart("bilingual")
             })
             let definition = DictionaryFallback<[EnglishDictionaryFormatter.Part],[EnglishDictionaryFormatter.Part]>(update: { [self] native,open in
                 english = native ?? open ?? []; englishUsesWordNet = native == nil && open != nil

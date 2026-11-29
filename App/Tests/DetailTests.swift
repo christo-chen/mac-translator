@@ -90,7 +90,7 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         let network = DetailTransport(),model = try query(network)
         model.text = "This is a complete sentence with many words"; model.changed(); model.confirm()
         try await waitFor { !model.translation.isEmpty && !model.isLoading }; XCTAssertNil(model.detail)
-        model.text = "苹果"; model.changed(); try await waitFor { model.oxford != nil }; model.confirm()
+        model.text = "苹果"; model.changed(); try await waitFor { !model.chineseCandidates.isEmpty }; model.confirm()
         XCTAssertTrue(model.detail?.isChinese == true)
         try await waitFor { network.count == 2 }
         model.text = "龘龘龘乙"; model.changed(); model.confirm()

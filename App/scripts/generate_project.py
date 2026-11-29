@@ -18,7 +18,9 @@ sources = sorted(str(p.relative_to(app)) for p in (app/'Sources').rglob('*.swift
 core = [p for p in sources if '/App/' not in p and ('/Panel/' not in p or p.endswith(('ChatModel.swift','LibraryModel.swift','ResultCopy.swift','QueryModel.swift','WordDetailModel.swift','WordDetailView.swift','QueryView.swift','QueryPanel.swift','StatusItemInteraction.swift','PanelGeometry.swift','PanelPreferences.swift','TextTranslationModel.swift','DocumentTranslationModel.swift','CaptionModel.swift','CaptionScheduling.swift','CaptionTextLayout.swift','ChineseQueryView.swift','MarkdownPresentation.swift','DictionaryHints.swift','OpenDictionaryViews.swift','DictionaryGuide.swift','SettingsView.swift','UITestSupport.swift','Theme.swift','DictionaryPresentation.swift','PanelOverview.swift')))]
 tests = sorted(str(p.relative_to(app)) for p in (app/'Tests').glob('*.swift'))
 uitests = sorted(str(p.relative_to(app)) for p in (app/'UITests').glob('*.swift'))
-files = {p:ref(p) for p in sources+tests+uitests}
+shots = sorted(str(p.relative_to(app)) for p in (app/'RealDictionaryUITests').glob('*.swift'))
+shots_support = ['RealDictionaryUITests/DictionaryShotScroll.swift']
+files = {p:ref(p) for p in sources+tests+uitests+shots}
 resource = ref('Resources/ecdict.sqlite', 'file')
 icon = ref('Resources/AppIcon.icns', 'image.icns')
 wordnet = ref('Resources/wordnet.sqlite','file')
@@ -28,17 +30,19 @@ config = ref('Config/Base.xcconfig', 'text.xcconfig')
 app_product = add('app-product', '{isa = PBXFileReference; explicitFileType = wrapper.application; path = MacTranslator.app; sourceTree = BUILT_PRODUCTS_DIR;}')
 test_product = add('test-product', '{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MacTranslatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;}')
 ui_product = add('ui-product', '{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MacTranslatorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;}')
+shots_product = add('shots-product', '{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MacTranslatorRealShots.xctest; sourceTree = BUILT_PRODUCTS_DIR;}')
 def buildfiles(target, paths):
     return [add(target+':'+p, '{isa = PBXBuildFile; fileRef = '+files[p]+';}') for p in paths]
 app_sources = add('app-sources', '{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = '+arr(buildfiles('app',sources))+'; runOnlyForDeploymentPostprocessing = 0;}')
-test_sources = add('test-sources', '{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = '+arr(buildfiles('test',core+tests))+'; runOnlyForDeploymentPostprocessing = 0;}')
+test_sources = add('test-sources', '{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = '+arr(buildfiles('test',core+tests+shots_support))+'; runOnlyForDeploymentPostprocessing = 0;}')
 ui_sources = add('ui-sources', '{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = '+arr(buildfiles('ui',uitests))+'; runOnlyForDeploymentPostprocessing = 0;}')
+shots_sources = add('shots-sources', '{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = '+arr(buildfiles('shots',shots))+'; runOnlyForDeploymentPostprocessing = 0;}')
 rbuild = add('res-build', '{isa = PBXBuildFile; fileRef = '+resource+';}')
 ibuild = add('icon-build', '{isa = PBXBuildFile; fileRef = '+icon+';}')
 open_resources = [add('resource:'+name, '{isa = PBXBuildFile; fileRef = '+value+';}') for name,value in [('wordnet',wordnet),('cedict',cedict),('licenses',licenses)]]
 resources = add('resources', '{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = '+arr([rbuild,ibuild]+open_resources)+'; runOnlyForDeploymentPostprocessing = 0;}')
 prepare = add('prepare','{isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/../LICENSE", "$(SRCROOT)/../THIRD_PARTY_NOTICES.md","$(SRCROOT)/scripts/prepare.sh", "$(SRCROOT)/Tools/OpenDictionaryBuild.py", "$(SRCROOT)/Sources/Engines/ChineseReverseIndex.swift",); outputPaths = ("$(SRCROOT)/Resources/Licenses/APP-MIT.txt", "$(SRCROOT)/Resources/Licenses/THIRD_PARTY_NOTICES.md","$(SRCROOT)/Resources/ecdict.sqlite", "$(SRCROOT)/Resources/wordnet.sqlite", "$(SRCROOT)/Resources/cedict.sqlite", "$(SRCROOT)/Resources/Licenses/build-info.json", "$(SRCROOT)/Resources/AppIcon.icns",); shellPath = /bin/bash; shellScript = "bash \\\"$SRCROOT/scripts/prepare.sh\\\""; runOnlyForDeploymentPostprocessing = 0;}')
-products = add('products', '{isa = PBXGroup; children = '+arr([app_product,test_product,ui_product])+'; name = Products; sourceTree = "<group>";}')
+products = add('products', '{isa = PBXGroup; children = '+arr([app_product,test_product,ui_product,shots_product])+'; name = Products; sourceTree = "<group>";}')
 group = add('root-group', '{isa = PBXGroup; children = '+arr(list(files.values())+[resource,wordnet,cedict,licenses,icon,config,products])+'; sourceTree = "<group>";}')
 def configlist(name, extra):
     cs=[]
@@ -50,13 +54,15 @@ def configlist(name, extra):
 app_configs=configlist('app', {'PRODUCT_NAME':'MacTranslator','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator','INFOPLIST_FILE':'Config/Info.plist','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks'})
 test_configs=configlist('test', {'PRODUCT_NAME':'MacTranslatorTests','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator.tests','GENERATE_INFOPLIST_FILE':'YES','CODE_SIGNING_ALLOWED':'NO'})
 ui_configs=configlist('ui', {'PRODUCT_NAME':'MacTranslatorUITests','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator.uitests','GENERATE_INFOPLIST_FILE':'YES','TEST_TARGET_NAME':'MacTranslator','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks'})
+shots_configs=configlist('shots', {'PRODUCT_NAME':'MacTranslatorRealShots','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator.realshots','GENERATE_INFOPLIST_FILE':'YES','TEST_TARGET_NAME':'MacTranslator','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks'})
 project_configs=configlist('project', {})
 app_target=add('app-target','{isa = PBXNativeTarget; buildConfigurationList = '+app_configs+'; buildPhases = '+arr([prepare,app_sources,resources])+'; buildRules = (); dependencies = (); name = MacTranslator; productName = MacTranslator; productReference = '+app_product+'; productType = "com.apple.product-type.application";}')
 test_target=add('test-target','{isa = PBXNativeTarget; buildConfigurationList = '+test_configs+'; buildPhases = '+arr([test_sources])+'; buildRules = (); dependencies = (); name = MacTranslatorTests; productName = MacTranslatorTests; productReference = '+test_product+'; productType = "com.apple.product-type.bundle.unit-test";}')
 proxy=add('ui-app-proxy','{isa = PBXContainerItemProxy; containerPortal = '+uid('project')+'; proxyType = 1; remoteGlobalIDString = '+app_target+'; remoteInfo = MacTranslator;}')
 dependency=add('ui-app-dependency','{isa = PBXTargetDependency; target = '+app_target+'; targetProxy = '+proxy+';}')
 ui_target=add('ui-target','{isa = PBXNativeTarget; buildConfigurationList = '+ui_configs+'; buildPhases = '+arr([ui_sources])+'; buildRules = (); dependencies = '+arr([dependency])+'; name = MacTranslatorUITests; productName = MacTranslatorUITests; productReference = '+ui_product+'; productType = "com.apple.product-type.bundle.ui-testing";}')
-project=add('project','{isa = PBXProject; attributes = {LastUpgradeCheck = 2700;}; buildConfigurationList = '+project_configs+'; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base,); mainGroup = '+group+'; productRefGroup = '+products+'; projectDirPath = ""; projectRoot = ""; targets = '+arr([app_target,test_target,ui_target])+';}')
+shots_target=add('shots-target','{isa = PBXNativeTarget; buildConfigurationList = '+shots_configs+'; buildPhases = '+arr([shots_sources])+'; buildRules = (); dependencies = '+arr([dependency])+'; name = MacTranslatorRealShots; productName = MacTranslatorRealShots; productReference = '+shots_product+'; productType = \"com.apple.product-type.bundle.ui-testing\";}')
+project=add('project','{isa = PBXProject; attributes = {LastUpgradeCheck = 2700;}; buildConfigurationList = '+project_configs+'; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base,); mainGroup = '+group+'; productRefGroup = '+products+'; projectDirPath = ""; projectRoot = ""; targets = '+arr([app_target,test_target,ui_target,shots_target])+';}')
 (app/'MacTranslator.xcodeproj/project.pbxproj').write_text('// !$*UTF8*$!\n{archiveVersion = 1; classes = {}; objectVersion = 56; objects = {\n'+'\n'.join(k+' = '+v+';' for k,v in objects.items())+'\n}; rootObject = '+project+';}\n')
 (app/'MacTranslator.xcodeproj/xcshareddata/xcschemes/MacTranslator.xcscheme').write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="2700" version="1.3">
@@ -76,3 +82,7 @@ project=add('project','{isa = PBXProject; attributes = {LastUpgradeCheck = 2700;
 </BuildActionEntries></BuildAction>
 <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="NO"><Testables><TestableReference skipped="NO" parallelizable="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{ui_target}" BuildableName="MacTranslatorUITests.xctest" BlueprintName="MacTranslatorUITests" ReferencedContainer="container:MacTranslator.xcodeproj"/></TestableReference></Testables></TestAction>
 </Scheme>''')
+
+# Dedicated real-data target is absent from the regular UI scheme/catalogue.
+shots_scheme = (app/'MacTranslator.xcodeproj/xcshareddata/xcschemes/MacTranslatorUI.xcscheme').read_text().replace(ui_target,shots_target).replace('MacTranslatorUITests','MacTranslatorRealShots')
+(app/'MacTranslator.xcodeproj/xcshareddata/xcschemes/MacTranslatorRealShots.xcscheme').write_text(shots_scheme)

@@ -3,6 +3,15 @@ import AppKit
 import SwiftUI
 import CoreText
 
+actor UITestUpdateFetcher: UpdateFetching {
+    private var count = 0
+    func latest() async throws -> AppRelease? {
+        defer { count += 1 }
+        if count == 2 { return nil }
+        if count >= 3 { throw UpdateFailure.response }
+        return AppRelease(version: "0.3.0",url: URL(string: "https://github.com/christo-chen/mac-translator/releases/tag/v0.3.0")!)
+    }
+}
 enum UITestDictionaryFixtures {
     // Authored examples in the system text format, never copied dictionary exports.
     static let bilingual = [
@@ -53,6 +62,7 @@ final class UITestEnvironment: @unchecked Sendable {
     let scenario: String
     let testCase: String
     let appearance: String
+    var realDictionaries: Bool { scenario == "real-dictionary-shots" }
     private let lock = NSLock()
     private var entries: [String] = []
     init(root: URL, scenario: String = "success", testCase: String = "unknown", appearance: String = "light") throws {
@@ -63,9 +73,10 @@ final class UITestEnvironment: @unchecked Sendable {
         let runnerTemporary = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Containers/com.cwz.mac-translator.uitests.xctrunner/Data/tmp",isDirectory: true)
             .resolvingSymlinksInPath().standardizedFileURL
+        let shotsTemporary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Containers/com.cwz.mac-translator.realshots.xctrunner/Data/tmp",isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
         let resolved = root.resolvingSymlinksInPath().standardizedFileURL
         let parent = resolved.deletingLastPathComponent()
-        guard parent == temporary || parent == runnerTemporary,
+        guard parent == temporary || parent == runnerTemporary || parent == shotsTemporary,
               resolved.lastPathComponent.hasPrefix("MacTranslatorUITest-"),
               !resolved.lastPathComponent.dropFirst("MacTranslatorUITest-".count).isEmpty else { throw AppFailure("UI 测试目录必须是系统临时目录内独立的 MacTranslatorUITest-* 文件夹") }
         self.root = resolved; self.scenario = scenario; self.testCase = testCase; self.appearance = appearance

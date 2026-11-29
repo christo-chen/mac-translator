@@ -118,7 +118,7 @@ enum OxfordFormatter {
     private static let pattern: NSRegularExpression = {
         let names = partNames.keys.sorted { $0.count > $1.count }.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
         // 1: part letter, 2: part name, 3: circled sense number, 4: example marker
-        return try! NSRegularExpression(pattern: "(?:^|(?<=\\s))([A-Z])\\.\\s+(\(names))\\b|([\\u2460-\\u2473])|(\\u25B8)")
+        return try! NSRegularExpression(pattern: "(?:^|(?<=\\s))([A-Z])\\.\\s+(\(names))\\b|([\\u2460-\\u2473\\u3251-\\u325F\\u32B1-\\u32BF])|(\\u25B8)")
     }()
 
     static func blocks(_ raw: String, exampleLimit: Int = examplesPerSense) -> [Block] {

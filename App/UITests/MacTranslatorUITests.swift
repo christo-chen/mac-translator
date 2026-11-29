@@ -115,6 +115,24 @@ import AppKit
     private func clear() { panel.buttons["query.clear"].click(); XCTAssertTrue(panel.buttons["panel.textTranslation"].waitForExistence(timeout: 5)) }
     private func openMain() { clear(); panel.buttons["panel.action.macwindow"].click(); XCTAssertTrue(main.waitForExistence(timeout: 5)) }
     private func tab(_ id: String) { let item = element("tab."+id,in: main); XCTAssertTrue(item.waitForExistence(timeout: 5)); item.click() }
+    func testUpdateNoticeIgnoreAndManualCheckResults() {
+        launch(scenario: "updates");openPanel()
+        XCTAssertTrue(element("updates.banner",in: panel).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("updates.banner",in: panel).shownText.contains("0.3.0"))
+        panel.buttons["updates.ignore"].click()
+        wait("忽略此版本后自动提示应消失") { !self.element("updates.banner",in: self.panel).exists }
+        panel.buttons["panel.action.gearshape"].click()
+        let settings = window("settings.window")
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        let check = element("settings.updates.check",in: settings)
+        for _ in 0..<16 { if check.isHittable { break };settings.scrollViews.firstMatch.scroll(byDeltaX: 0,deltaY: -200) }
+        XCTAssertTrue(check.isHittable)
+        for expected in ["发现新版本 0.3.0","已是最新版本（0.2.0）","检查失败，请稍后再试"] {
+            check.click()
+            wait("手动检查应显示："+expected) { self.element("settings.updates.result",in: settings).shownText == expected }
+        }
+        shot("update-manual-results",settings)
+    }
     private func requestCount() -> Int { read("transport.json")["requests"] as? Int ?? -1 }
     private func proxyRequestCount(_ path: String) -> Int { (read("transport.json")["proxy_requests_by_path"] as? [String:Int])?[path] ?? -1 }
     private func assertInitialProxyQuota() {
@@ -307,9 +325,13 @@ import AppKit
         wait("普通查询 Esc 应隐藏") { !self.field.exists || !self.field.isHittable }
     }
     func testSystemDictionarySettingsShowsFixedDisabledStates() {
-        launch(scenario: "dictionary-disabled"); openPanel(); setText("commit")
-        let hint = element("query.oxfordHint",in: panel)
-        XCTAssertTrue(hint.waitForExistence(timeout: 5)); hint.click()
+        launch(scenario: "dictionary-disabled"); openPanel(); setText("")
+        element("panel.action.gearshape",in: panel).click()
+        let initialSettings = window("settings.window")
+        let guideEnable = element("settings.dictionaryGuide",in: initialSettings)
+        XCTAssertTrue(guideEnable.waitForExistence(timeout: 5))
+        for _ in 0..<12 { if guideEnable.isHittable { break };initialSettings.scrollViews.firstMatch.scroll(byDeltaX: 0,deltaY: -200) }
+        guideEnable.click()
         let guide = window("dictionary.guide.window")
         XCTAssertTrue(guide.waitForExistence(timeout: 5))
         for kind in ["bilingual","english","thesaurus"] {
@@ -405,9 +427,13 @@ import AppKit
     }
     func testOxfordChineseWord() throws {
         launch(); openPanel(); setText("苹果")
-        wait("牛津查询未结束") { self.element("query.oxford",in: self.panel).exists || self.element("query.status",in: self.panel).shownText.contains("牛津未收录") }
-        guard element("query.oxford",in: panel).exists else { shot("oxford-unavailable",panel); throw XCTSkip("系统未启用或未提供牛津英汉汉英词典") }
-        XCTAssertFalse(element("query.oxford",in: panel).shownText.isEmpty); XCTAssertEqual(requestCount(),0); shot("oxford-apple",panel)
+        XCTAssertTrue(element("query.zh.candidate.0",in: panel).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("query.oxford",in: panel).exists);XCTAssertEqual(requestCount(),0)
+        field.typeKey(XCUIKeyboardKey.return,modifierFlags: [])
+        let oxford = element("query.detail.oxford",in: panel)
+        guard oxford.waitForExistence(timeout: 5) else { shot("oxford-unavailable",panel);throw XCTSkip("系统未启用或未提供牛津英汉汉英词典") }
+        let text = oxford.descendants(matching: .staticText).allElementsBoundByIndex.map(\.shownText).joined(separator: " ")
+        XCTAssertTrue(text.contains("苹果"));XCTAssertTrue(text.contains("apple"));shot("oxford-apple-detail",panel)
     }
     func testChineseCorrespondencesOpenEnglishDetailAndReturn() {
         launch(); openPanel(); setText("省略")

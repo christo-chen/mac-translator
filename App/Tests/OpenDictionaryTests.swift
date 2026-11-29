@@ -175,14 +175,14 @@ private final class ResourceReadyFlag: @unchecked Sendable {
         defer { model.hide() }
         let helper = DetailTests()
         model.text = "commit"; model.changed(); model.shown()
-        try await helper.waitFor { model.missingDictionaries.count == 3 && model.oxford != nil && !model.result.isEmpty }
+        try await helper.waitFor { model.missingDictionaries.count == 3 && !model.result.isEmpty }
         let preferenceRevision = status.revision
         model.confirm(); try await helper.waitFor { model.detail?.offlineRevision == 1 }
         flag.set(true); await availability.refresh()
         try await helper.waitFor { model.allDictionariesAvailable && model.detail?.missingDictionaries.isEmpty == true }
         XCTAssertEqual(status.revision,preferenceRevision)
         model.hide(); model.shown()
-        try await helper.waitFor { model.detail == nil && model.oxford != nil && model.missingDictionaries.isEmpty }
+        try await helper.waitFor { model.detail == nil && model.missingDictionaries.isEmpty }
         let count = await bilingual.loadCount; XCTAssertEqual(count,1)
     }
 }

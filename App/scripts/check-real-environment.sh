@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/platform-target.sh"
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 bash "$app_dir/scripts/prepare.sh"
-sources=( "$app_dir"/Sources/Engines/{Engine,LocalDictionary,ChineseReverseIndex,OxfordDictionary,SystemDictionaryStatus,DeepSeekEngine,AIProxy,NetworkTransport,SSEParser,TranslationPrompt,OCREngine}.swift "$app_dir"/Sources/{Router,Storage}/*.swift "$app_dir/Sources/Panel/TextTranslationModel.swift" "$app_dir/Sources/Panel/DictionaryPresentation.swift" )
+sources=( "$app_dir"/Sources/Engines/{Engine,LocalDictionary,ChineseReverseIndex,OxfordDictionary,OxfordRecords,SystemDictionaryStatus,DeepSeekEngine,AIProxy,NetworkTransport,SSEParser,TranslationPrompt,OCREngine}.swift "$app_dir"/Sources/{Router,Storage}/*.swift "$app_dir/Sources/Panel/TextTranslationModel.swift" "$app_dir/Sources/Panel/DictionaryPresentation.swift" )
 env -u DEEPSEEK_API_KEY xcrun --sdk macosx swiftc -O -parse-as-library -target "$translator_swift_target" -module-cache-path "$app_dir/build/ModuleCache" "${sources[@]}" "$app_dir/Tests/OCRFixture.swift" "$app_dir/Tools/RealEnvironmentCheck.swift" -o "$app_dir/build/check-real-environment"
 mode="${1:-local}"
 if [[ "$mode" == "compare" || "$mode" == "all" ]]; then

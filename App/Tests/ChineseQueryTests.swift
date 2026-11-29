@@ -36,7 +36,7 @@ final class ChineseOxfordTests: XCTestCase {
         model.openDetail("omit"); try await helper.waitFor { model.detail?.term == "omit" }
         XCTAssertTrue(model.back()); XCTAssertEqual(model.detail?.term,"省略")
         XCTAssertTrue(model.back()); XCTAssertNil(model.detail); XCTAssertEqual(model.text,"省略")
-        try await helper.waitFor { !model.chineseCandidates.isEmpty && model.oxford != nil }
+        try await helper.waitFor { !model.chineseCandidates.isEmpty }
         XCTAssertEqual(model.chineseCandidates.first?.word,"omit"); XCTAssertLessThanOrEqual(model.chineseCandidates.count,5)
         model.openDetail("omit"); try await helper.waitFor { model.detail?.term == "omit" }
         XCTAssertTrue(model.back()); XCTAssertEqual(model.text,"省略"); model.hide()
@@ -45,7 +45,7 @@ final class ChineseOxfordTests: XCTestCase {
         let network = DetailTransport(),disabled = OxfordDictionary(disabled: true)
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: disabled,deepSeek: DeepSeekEngine(transport: network),keyProvider: { "test-placeholder" })
         model.text = "苹果"; model.changed(); try await helper.waitFor { !model.chineseCandidates.isEmpty }
-        XCTAssertNil(model.oxford); model.confirm(); XCTAssertTrue(model.detail?.isChinese == true); model.hide()
+        XCTAssertNil(model.detail); model.confirm(); XCTAssertTrue(model.detail?.isChinese == true); model.hide()
         let special = "龘龘龘甲",oxfordOnly = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(fixtures: [special:special+" cèshì noun test"]),deepSeek: DeepSeekEngine(transport: network),keyProvider: { "test-placeholder" })
         oxfordOnly.text = special; oxfordOnly.changed(); oxfordOnly.confirm()
         try await helper.waitFor { oxfordOnly.detail != nil }; XCTAssertTrue(oxfordOnly.detail?.isChinese == true); oxfordOnly.hide()

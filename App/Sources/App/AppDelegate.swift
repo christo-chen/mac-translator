@@ -26,6 +26,7 @@ import Combine
     private var menuPanel: QueryPanelController?
     private var resultPanel: QueryPanelController?
     private var preferences: PanelPreferences?
+    private var updates: UpdateModel?
     private var settingsWindow: SettingsWindowController?
     private var dictionaryAvailability: DictionaryAvailability?
     private var dictionaryGuide: DictionaryGuideWindow?
@@ -60,8 +61,8 @@ import Combine
                 directory = testing.root; cacheDirectory = testing.root
                 let free = testing.scenario.hasPrefix("proxy-")
                 engine = DeepSeekEngine(transport: UITestTransport(environment: testing),firstTimeout: testing.scenario == "timeout" ? 0.6 : 10,proxyURL: free ? URL(string: "https://proxy.invalid") : nil,deviceID: { "11111111-1111-4111-8111-111111111111" })
-                keyProvider = { free ? "" : "ui-test-placeholder" }
-                NSApplication.shared.appearance = NSAppearance(named: testing.appearance == "dark" ? .darkAqua : .aqua)
+                keyProvider = { free || testing.realDictionaries ? "" : "ui-test-placeholder" }
+                if !testing.realDictionaries { NSApplication.shared.appearance = NSAppearance(named: testing.appearance == "dark" ? .darkAqua : .aqua) }
             } else {
                 directory = try StoragePaths.directory(.applicationSupportDirectory); cacheDirectory = try StoragePaths.directory(.cachesDirectory)
                 engine = DeepSeekEngine(); keyProvider = { try KeyStore.read() ?? "" }
@@ -74,20 +75,29 @@ import Combine
             #endif
             let dictionaryStatus: SystemDictionaryStatus
             #if DEBUG
-            dictionaryStatus = testing == nil ? .shared : SystemDictionaryStatus { ["dictionary-disabled","dictionary-recommendation"].contains(testing?.scenario ?? "") ? [] : SystemDictionaryKind.allCases.map(\.identifier) }
+            dictionaryStatus = testing == nil || testing?.realDictionaries == true ? .shared : SystemDictionaryStatus { ["dictionary-disabled","dictionary-recommendation"].contains(testing?.scenario ?? "") ? [] : SystemDictionaryKind.allCases.map(\.identifier) }
             #else
             dictionaryStatus = .shared
             #endif
             let users = try UserStore(path: directory.appendingPathComponent("user.sqlite").path)
             let preferences = PanelPreferences(store: PanelPreferenceFile(url: directory.appendingPathComponent("panel-preferences.plist")))
             self.preferences = preferences
+            let updates: UpdateModel
+            #if DEBUG
+            if let testing {
+                updates = testing.scenario == "updates" ? UpdateModel(configuration: .init(repository: "christo-chen/mac-translator",currentVersion: "0.2.0"),store: UpdateStateFile(url: directory.appendingPathComponent("updates.plist")),fetcher: UITestUpdateFetcher(),clock: UpdateClock(sleep: { seconds in try await Task.sleep(nanoseconds: UInt64((seconds == UpdateModel.launchDelay ? 0.05 : seconds)*1_000_000_000)) })) : .disabled()
+            } else { updates = UpdateModel(configuration: .bundled,store: UpdateStateFile(url: directory.appendingPathComponent("updates.plist"))) }
+            #else
+            updates = UpdateModel(configuration: .bundled,store: UpdateStateFile(url: directory.appendingPathComponent("updates.plist")))
+            #endif
+            self.updates = updates
             #if DEBUG
             let dictionaryDisabled = ["dictionary-disabled","dictionary-recommendation"].contains(testing?.scenario ?? "")
             let waiting = testing?.scenario == "dictionary-downloading"
-            let oxford = OxfordDictionary(disabled: dictionaryDisabled,fixtures: testing == nil ? nil : waiting ? [:] : UITestDictionaryFixtures.bilingual,availability: dictionaryStatus)
-            let english = OxfordDictionary(disabled: dictionaryDisabled,identifier: OxfordDictionary.englishIdentifier,fixtures: testing == nil ? nil : waiting ? [:] : UITestDictionaryFixtures.english,availability: dictionaryStatus)
-            let thesaurus = OxfordDictionary(disabled: dictionaryDisabled,identifier: OxfordDictionary.thesaurusIdentifier,fixtures: testing == nil ? nil : waiting ? [:] : UITestDictionaryFixtures.thesaurus,availability: dictionaryStatus)
-            let openDictionaries = try testing.map { try UITestOpenDictionaries.make(root: $0.root) }
+            let oxford = OxfordDictionary(disabled: dictionaryDisabled,fixtures: testing == nil || testing?.realDictionaries == true ? nil : waiting ? [:] : UITestDictionaryFixtures.bilingual,availability: dictionaryStatus)
+            let english = OxfordDictionary(disabled: dictionaryDisabled,identifier: OxfordDictionary.englishIdentifier,fixtures: testing == nil || testing?.realDictionaries == true ? nil : waiting ? [:] : UITestDictionaryFixtures.english,availability: dictionaryStatus)
+            let thesaurus = OxfordDictionary(disabled: dictionaryDisabled,identifier: OxfordDictionary.thesaurusIdentifier,fixtures: testing == nil || testing?.realDictionaries == true ? nil : waiting ? [:] : UITestDictionaryFixtures.thesaurus,availability: dictionaryStatus)
+            let openDictionaries = try testing.flatMap { $0.realDictionaries ? nil : try UITestOpenDictionaries.make(root: $0.root) }
             let wordnet = openDictionaries?.0 ?? WordNetDictionary.bundled,cedict = openDictionaries?.1 ?? CEDICTDictionary.bundled
             let recommendation = testing == nil || ProcessInfo.processInfo.arguments.contains("-UITestDictionaryRecommendation")
             #else
@@ -113,12 +123,14 @@ import Combine
             if fundingKey?.isEmpty == true {
                 do { try engine.proxy?.prepareIdentity() } catch { preferences.notice = error.localizedDescription }
             }
-            availability.changed = { [weak menuModel,weak resultModel] in menuModel?.dictionaryAvailabilityChanged(); resultModel?.dictionaryAvailabilityChanged() }
+            availability.changed = { [weak menuModel,weak resultModel] in
+                menuModel?.dictionaryAvailabilityChanged();resultModel?.dictionaryAvailabilityChanged()
+            }
             Task { await english.prewarm() }
             Task { await thesaurus.prewarm() }
             let overview = PanelOverview(store: users)
             let actions = PanelActions(selection: { [weak self] in self?.setAutomaticSelection($0) },screenshot: { [weak self] in self?.screenshot() },textTranslation: { [weak self] in self?.openTranslation() },document: { [weak self] in self?.openDocument() },liveCaption: { [weak self] in self?.toggleCaptions() },wordbook: { [weak self] in self?.openWordbook() },mainWindow: { [weak self] in self?.mainWindow() },settings: { [weak self] in self?.settings() },quit: { NSApplication.shared.terminate(nil) })
-            menuPanel = QueryPanelController(model: menuModel,preferences: preferences,kind: .menu,actions: actions,overview: overview)
+            menuPanel = QueryPanelController(model: menuModel,preferences: preferences,kind: .menu,actions: actions,overview: overview,updates: updates)
             resultPanel = QueryPanelController(model: resultModel,preferences: preferences,kind: .result,overview: overview)
             menuPanel?.anchor = { [weak self] in self?.statusAnchor() }
             menuPanel?.ignoredOutsideWindow = { [weak self] in self?.statusItem?.button?.window }
@@ -207,7 +219,7 @@ import Combine
             })
             let settingsModel = SettingsModel(cache: cache,userStore: users,dictionaryStatus: dictionaryStatus,availability: availability,engine: engine)
             settingsModel.openDictionaryGuide = { [weak self] in self?.showDictionaryGuide() }
-            settingsModel.libraryChanged = { library.refresh(); overview.refresh() }; settingsWindow = SettingsWindowController(model: settingsModel)
+            settingsModel.libraryChanged = { library.refresh(); overview.refresh() }; settingsWindow = SettingsWindowController(model: settingsModel,updates: updates)
             // Keep a pinned empty panel current while settings/history are edited elsewhere.
             // The setting value is published before its existing async persistence finishes.
             settingsModel.$historyEnabled.dropFirst().sink { overview.refresh(historyEnabled: $0) }.store(in: &overviewSubscriptions)
@@ -236,6 +248,7 @@ import Combine
                 // A pinned panel becomes an independent floating surface instead of a tracked menu session.
                 if pinned { Task { @MainActor in self?.statusInteraction?.cancelExpandedSession() } }
             }
+            updates.start()
             createStatusItem()
             hotKeys.action = { [weak self] id in
                 let start = Performance.now()

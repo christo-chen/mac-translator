@@ -74,7 +74,8 @@ import Foundation
     func testChineseOxfordMissWaitsForEnter() async throws {
         let mock = MockNetwork(MockNetwork.good)
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
-        model.text = "新造词"; model.changed(); try await waitFor { model.status.contains("按回车") }
+        model.text = "新造词"; model.changed(); try await waitFor { model.status == "未收录" }
+        XCTAssertTrue(model.chineseCandidates.isEmpty);XCTAssertTrue(model.cedictEntries.isEmpty)
         XCTAssertEqual(mock.requestCount, 0); model.submit(); try await waitFor { !model.translation.isEmpty && !model.isLoading }
         XCTAssertEqual(mock.requestCount, 1); model.hide()
     }

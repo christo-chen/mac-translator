@@ -26,37 +26,24 @@ import SwiftUI
         model.hide();panel.window.orderOut(nil);panel.window.contentView = nil
         return frames
     }
-    func testAppleChineseOxfordContentFitsPanelWithoutChangingItsIntrinsicLayout() async throws {
+    func testChineseOxfordIsAbsentFromPanelAndDetailFitsWidth() async throws {
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(fixtures: UITestDictionaryFixtures.bilingual),english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),keyProvider: { "" })
-        model.text = "苹果";model.changed();try await DetailTests().waitFor { model.oxford != nil }
+        model.text = "苹果";model.changed();try await DetailTests().waitFor { !model.chineseCandidates.isEmpty }
         var frames: [String:CGRect] = [:];model.layoutMeasured = { frames = $0 }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Task15AppleLayout-"+UUID().uuidString+".plist")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Task19ChineseLayout-"+UUID().uuidString+".plist")
         let panel = QueryPanelController(model: model,preferences: PanelPreferences(store: PanelPreferenceFile(url: url)),kind: .menu)
         panel.window.setFrame(CGRect(x: -20000,y: -20000,width: 360,height: 600),display: false)
         defer { model.hide();panel.window.orderOut(nil);panel.window.contentView = nil }
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertNil(frames["query.oxford.content"]); XCTAssertNil(frames["query.oxford.section"])
+        model.confirm();try await DetailTests().waitFor { model.detail?.oxfordLookup != nil }
         for _ in 0..<200 {
             panel.window.contentView?.layoutSubtreeIfNeeded();panel.window.displayIfNeeded()
-            if frames["query.oxford.content"] != nil { break };try await Task.sleep(nanoseconds: 2_000_000)
+            if frames["detail.oxford"] != nil { break };try await Task.sleep(nanoseconds: 2_000_000)
         }
-        let content = try XCTUnwrap(frames["query.oxford.content"]),section = try XCTUnwrap(frames["query.oxford.section"])
-        for frame in [content,section] {
-            XCTAssertGreaterThan(frame.width,0);XCTAssertGreaterThan(frame.height,0)
-            XCTAssertGreaterThanOrEqual(frame.minX,0);XCTAssertLessThanOrEqual(frame.maxX,PanelGeometry.width)
-        }
-        let raw = try XCTUnwrap(model.oxford)
-        let before = NSHostingView(rootView: ChineseOxfordView(raw: raw).padding(Theme.padding).accessibilityElement(children: .combine).font(Theme.font(Theme.body)))
-        let after = NSHostingView(rootView: ChineseOxfordView(raw: raw).padding(Theme.padding).accessibilityElement(children: .combine).accessibilityLabel(ChineseOxfordFormatter.entry(raw).accessibilityText).font(Theme.font(Theme.body)))
-        before.layoutSubtreeIfNeeded();after.layoutSubtreeIfNeeded()
-        XCTAssertEqual(before.fittingSize.width,after.fittingSize.width,accuracy: 0.5)
-        XCTAssertEqual(before.fittingSize.height,after.fittingSize.height,accuracy: 0.5)
-        XCTAssertEqual(section.width,before.fittingSize.width,accuracy: 0.5)
-        XCTAssertEqual(section.height,before.fittingSize.height,accuracy: 0.5)
-        let report: [String:Any] = ["method":"native offscreen 360pt panel, exact UI apple fixture; compare intrinsic layout before/after explicit AX label, no real AX/UI automation","content_width":content.width,"content_height":content.height,"section_width":section.width,"section_max_x":section.maxX,"intrinsic_before":[before.fittingSize.width,before.fittingSize.height],"intrinsic_after":[after.fittingSize.width,after.fittingSize.height]]
-        try JSONSerialization.data(withJSONObject: report,options: [.prettyPrinted,.sortedKeys]).write(to: LocalTests.appRoot.appendingPathComponent("build/task15-ui-fix-apple-layout.json"))
-        if let view = panel.window.contentView,let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds,to: bitmap)
-            if let png = bitmap.representation(using: .png,properties: [:]) { try png.write(to: LocalTests.appRoot.appendingPathComponent("build/task15-ui-fix-apple.png")) }
-        }
+        let section = try XCTUnwrap(frames["detail.oxford"])
+        XCTAssertGreaterThan(section.width,0);XCTAssertGreaterThan(section.height,0)
+        XCTAssertGreaterThanOrEqual(section.minX,0);XCTAssertLessThanOrEqual(section.maxX,PanelGeometry.width)
     }
     func testDetailMajorContainersFitPanelForSuitableCommitAndLongContent() async throws {
         var report: [[String:Any]] = []

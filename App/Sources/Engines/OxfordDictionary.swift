@@ -12,6 +12,9 @@ actor OxfordDictionary: TranslationEngine {
     private let dictionaryIdentifier: String
     private let metric: Metric
     private let fixtures: [String: String]?
+    private let recordsProvider: OxfordRecordsProvider?
+    private var recordsAPI: OxfordSystemRecords?
+    private var attemptedRecordsAPI = false
     private let disabled: Bool
     private let availability: SystemDictionaryStatus
     private let fixtureUsesAvailability: Bool
@@ -24,14 +27,15 @@ actor OxfordDictionary: TranslationEngine {
     private let readinessProbe: (@Sendable () -> Bool)?
     /// Resource load attempts, including injected resources, for cache regression checks.
     private(set) var loadCount = 0
-    init(disabled: Bool = false, identifier: String = OxfordDictionary.identifier, fixtures: [String: String]? = nil,availability: SystemDictionaryStatus? = nil,readinessProbe: (@Sendable () -> Bool)? = nil) {
+    init(disabled: Bool = false, identifier: String = OxfordDictionary.identifier, fixtures: [String: String]? = nil,availability: SystemDictionaryStatus? = nil,readinessProbe: (@Sendable () -> Bool)? = nil,recordsProvider: OxfordRecordsProvider? = nil) {
         self.availability = availability ?? .shared
         fixtureUsesAvailability = availability != nil
         self.readinessProbe = readinessProbe
+        self.recordsProvider = recordsProvider
         self.disabled = disabled; self.dictionaryIdentifier = identifier; self.fixtures = fixtures
         metric = identifier == Self.englishIdentifier ? .detailEnglish : identifier == Self.thesaurusIdentifier ? .detailSynonyms : .oxford
     }
-    func isEnabled() -> Bool { !disabled && ((fixtures != nil && !fixtureUsesAvailability) || availability.enabled(dictionaryIdentifier)) }
+    func isEnabled() -> Bool { !disabled && (((fixtures != nil || recordsProvider != nil) && !fixtureUsesAvailability) || availability.enabled(dictionaryIdentifier)) }
     /// Probe the resource independently of the user's current word. A missing entry
     /// is not evidence that the entire dictionary is waiting for a download.
     func readiness(retryUnavailable: Bool = true) -> SystemDictionaryReadiness {
@@ -40,7 +44,7 @@ actor OxfordDictionary: TranslationEngine {
         if retryUnavailable && lastReadiness == .downloading {
             attempted = false; retained = nil; pointer = nil
         }
-        let ready = read("commit") != nil || read("apple") != nil
+        let ready = content("commit",lemmas: []) != nil || content("apple",lemmas: []) != nil
         lastReadiness = ready ? .available : .downloading
         return lastReadiness!
     }
@@ -48,7 +52,7 @@ actor OxfordDictionary: TranslationEngine {
         let revision = availability.revision
         if availabilityRevision != revision { availabilityRevision = revision; attempted = false; retained = nil; pointer = nil }
         guard !attempted,isEnabled() else { return }; attempted = true; loadCount += 1
-        if fixtures != nil { return }
+        if fixtures != nil || recordsProvider != nil { return }
         typealias CopyAvailable = @convention(c) () -> Unmanaged<CFTypeRef>?
         typealias GetID = @convention(c) (UnsafeRawPointer) -> Unmanaged<CFString>?
         typealias Create = @convention(c) (CFURL) -> Unmanaged<CFTypeRef>?
@@ -90,12 +94,34 @@ actor OxfordDictionary: TranslationEngine {
         }
     }
     func definition(_ text: String, lemmas: Set<String> = []) -> String? {
+        lookup(text,lemmas: lemmas)?.firstDefinition
+    }
+    func lookup(_ text: String,lemmas: Set<String> = []) -> OxfordLookup? {
         let start = Performance.now(); defer { Performance.shared.record(metric, since: start) }
-        guard isEnabled(),let raw = read(text) else { return nil }
-        return dictionaryIdentifier == Self.identifier ? OxfordHeadword.accept(raw,query: text,lemmas: lemmas) : raw
+        return content(text,lemmas: lemmas)
+    }
+    private func content(_ text: String,lemmas: Set<String>) -> OxfordLookup? {
+        load()
+        guard isEnabled() else { return nil }
+        if dictionaryIdentifier == Self.identifier {
+            let result: OxfordRecordsResult
+            if let recordsProvider { result = recordsProvider(text) }
+            else if fixtures == nil,let pointer,let library {
+                if !attemptedRecordsAPI { attemptedRecordsAPI = true; recordsAPI = OxfordSystemRecords(handle: library) }
+                result = recordsAPI?.records(dictionary: pointer,query: text,lemmas: lemmas) ?? .unavailable
+            } else { result = .unavailable }
+            if case .records(let records) = result,
+               records.allSatisfy({ !$0.headword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.rawHeadword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.definition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                let matches = OxfordRecordSelection.matching(records,query: text,lemmas: lemmas)
+                if !matches.isEmpty { return OxfordLookup(records: matches) }
+            }
+        }
+        guard let raw = read(text) else { return nil }
+        let accepted = dictionaryIdentifier == Self.identifier ? OxfordHeadword.accept(raw,query: text,lemmas: lemmas) : raw
+        return accepted.map(OxfordLookup.legacy)
     }
     /// Not a user query: do not record lookup or first-query metrics during startup warm-up.
-    func prewarm() { _ = read("commit") }
+    func prewarm() { _ = content("commit",lemmas: []) }
     private func read(_ text: String) -> String? {
         load()
         guard isEnabled() else { return nil }
@@ -116,12 +142,28 @@ actor OxfordDictionary: TranslationEngine {
 
 /// DictionaryServices can interpret ASCII words as pinyin. Never show a different headword.
 enum OxfordHeadword {
+    private static let homograph = try! NSRegularExpression(pattern: "[\\s0-9¹²³⁴⁵⁶⁷⁸⁹⁰]+$")
+    static func normalized(_ head: String) -> String {
+        let value = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = homograph.stringByReplacingMatches(in: value,range: NSRange(value.startIndex...,in: value),withTemplate: "")
+        return TextRouter.normalize(trimmed).lowercased()
+    }
+    static func matches(_ head: String,query: String,lemmas: Set<String> = []) -> Bool {
+        let normalized = normalized(head)
+        guard !normalized.isEmpty else { return false }
+        if TextRouter.hasChinese(query) {
+            // Existing query normalization does not translate between scripts.
+            return normalized == TextRouter.normalize(query).lowercased()
+        }
+        guard !TextRouter.hasChinese(normalized) else { return false }
+        return ([query]+Array(lemmas)).contains { TextRouter.normalize($0).lowercased() == normalized }
+    }
     static func accept(_ raw: String,query: String,lemmas: Set<String> = []) -> String? {
         guard TextRouter.route(query) == .local else { return raw }
         let head = raw.components(separatedBy: " | ")[0].trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = head.first,!TextRouter.hasChinese(String(first)) else { return nil }
         // Homograph numbers appear as either "light 1" or superscripts. Do not strip other words.
-        let normalized = head.replacingOccurrences(of: "[\\s0-9¹²³⁴⁵⁶⁷⁸⁹⁰]+$",with: "",options: .regularExpression).lowercased()
+        let normalized = normalized(head)
         let allowed = Set(([query] + Array(lemmas)).map { TextRouter.normalize($0).lowercased() })
         return allowed.contains(normalized) ? raw : nil
     }

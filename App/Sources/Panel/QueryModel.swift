@@ -7,7 +7,6 @@ import SwiftUI
     private(set) var queryRevision = 0
     @Published var text = "" { didSet { if !acceptingUserText { externalTextRevision &+= 1 } } }
     @Published var result = DictionaryResult.empty
-    @Published var oxford: String?
     @Published var candidates: [String] = []
     @Published var wordnetParts: [EnglishDictionaryFormatter.Part] = []
     @Published var spellingSuggestions: [String] = []
@@ -19,7 +18,6 @@ import SwiftUI
     private var cedictReady = false
     private var cedictTask: Task<Void,Never>?
     private var reverseReady = false
-    private var chineseOxfordReady = false
     @Published var selectedCandidate = -1
     @Published var status = "输入英文单词或短语"
     @Published var pinned = false
@@ -40,13 +38,12 @@ import SwiftUI
     @Published private(set) var detail: WordDetailModel?
     private struct Snapshot {
         let text: String, result: DictionaryResult, candidates: [String], selected: Int
-        var oxford: String?
         let status: String, translation: String, source: String, ocr: String?, saved: String?
         let ready: Bool, retry: Bool, needsKey: Bool, automatic: Bool, submitted: Bool
         let started: UInt64
         let detail: WordDetailModel?
         let chineseCandidates: [DictionaryEntry]
-        let reverseReady: Bool, chineseOxfordReady: Bool
+        let reverseReady: Bool
         let wordnetParts: [EnglishDictionaryFormatter.Part],spellingSuggestions: [String]
         let dictionaryRevision: Int,readinessRevision: Int
         let cedictEntries: [CEDICTEntry],cedictWords: Set<String>,cedictReady: Bool
@@ -148,19 +145,11 @@ import SwiftUI
             guard !Task.isCancelled,!wasHidden else { return }
             let missing = await currentMissing()
             guard !Task.isCancelled,!wasHidden else { return }
-            let stateTicket = generation,revision = dictionaryStatus.revision,readyRevision = availability?.revision ?? -1
+            let revision = dictionaryStatus.revision,readyRevision = availability?.revision ?? -1
             dictionaryStates = availability?.states ?? [:]
             if revision != dictionaryRevision || readyRevision != readinessRevision || missing != missingDictionaries {
                 dictionaryRevision = revision; readinessRevision = readyRevision; missingDictionaries = missing
-                for index in detailStack.indices { detailStack[index].oxford = nil }
                 if let detail { detail.dictionaryStates = dictionaryStates; detail.refreshDictionaries() }
-                else if !isComposing && (TextRouter.route(text) == .local || TextRouter.route(text) == .oxford) {
-                    oxfordTask?.cancel()
-                    let value = await bilingualDefinition(TextRouter.normalize(text))
-                    guard !Task.isCancelled,!wasHidden,stateTicket == generation else { return }
-                    oxford = value
-                    if TextRouter.route(text) == .oxford { chineseOxfordReady = true; finishChineseQuery() }
-                }
             }
         }
     }
@@ -178,8 +167,8 @@ import SwiftUI
             let missing = await currentMissing()
             guard ticket == generation,!Task.isCancelled else { return }; missingDictionaries = missing; dictionaryStates = availability?.states ?? [:]
         }
-        result = .empty; oxford = nil; translation = ""; candidates = []; wordnetParts = []; spellingSuggestions = []; selectedCandidate = -1
-        chineseCandidates = []; reverseReady = false; chineseOxfordReady = false; cedictEntries = []; cedictWords = []; cedictReady = false
+        result = .empty; translation = ""; candidates = []; wordnetParts = []; spellingSuggestions = []; selectedCandidate = -1
+        chineseCandidates = []; reverseReady = false; cedictEntries = []; cedictWords = []; cedictReady = false
         let route = TextRouter.route(term)
         historyTask = Task {
             do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
@@ -191,7 +180,7 @@ import SwiftUI
         case .translation: localReady = true; status = "按回车翻译"; if automatic { translate() }
         case .oxford:
             loadCEDICT(term,ticket: ticket)
-            status = "正在查询牛津词典…"
+            status = ""
             queryTask = Task {
                 let values = (try? await dictionary.reverseLookup(term)) ?? []
                 guard !Task.isCancelled,ticket == generation else { return }
@@ -229,17 +218,6 @@ import SwiftUI
                 } catch { if ticket == generation { status = "本地词库查询失败" } }
             }
         }
-        if route == .oxford || (route == .local && term.split(separator: " ").count == 1) {
-            oxfordTask = Task {
-                let value = await bilingualDefinition(term)
-                guard !Task.isCancelled, ticket == generation else { return }
-                oxford = value; if value != nil { savedSnapshot = nil }
-                if route == .oxford {
-                    chineseOxfordReady = true; finishChineseQuery()
-                    await saveHistory(); refreshFavorites()
-                }
-            }
-        }
     }
     private func loadCEDICT(_ term: String,ticket: UUID) {
         cedictTask?.cancel()
@@ -252,9 +230,9 @@ import SwiftUI
         }
     }
     private func finishChineseQuery() {
-        let hasResult = !chineseCandidates.isEmpty || oxford != nil || !cedictEntries.isEmpty
-        localReady = hasResult || (reverseReady && chineseOxfordReady && cedictReady)
-        status = hasResult ? "" : localReady ? "牛津未收录，按回车翻译" : "正在查询牛津词典…"
+        let hasResult = !chineseCandidates.isEmpty || !cedictEntries.isEmpty
+        localReady = hasResult || (reverseReady && cedictReady)
+        status = hasResult ? "" : localReady ? "未收录" : ""
         if localReady && pendingSubmit { pendingSubmit = false; submit() }
         else if localReady && !hasResult && autoRequest { translate() }
     }
@@ -264,8 +242,23 @@ import SwiftUI
         Task { await saveHistory() }
         guard localReady else { pendingSubmit = true; return }
         if TextRouter.route(text) == .local && (!result.isEmpty || !wordnetParts.isEmpty) { openResolved(TextRouter.normalize(text),value: result); return }
-        if TextRouter.route(text) == .oxford && (!chineseCandidates.isEmpty || oxford != nil || !cedictEntries.isEmpty) { openResolved(TextRouter.normalize(text),value: .empty); return }
-        if TextRouter.canTranslateMiss(text, result: result, oxford: oxford) { translate() }
+        if TextRouter.route(text) == .oxford && (!chineseCandidates.isEmpty || !cedictEntries.isEmpty) { openResolved(TextRouter.normalize(text),value: .empty); return }
+        if TextRouter.route(text) == .oxford && !autoRequest { confirmChineseMiss(); return }
+        if TextRouter.canTranslateMiss(text, result: result, oxford: nil) { translate() }
+    }
+    /// Only an explicit confirmation may resolve a Chinese word absent from
+    /// the brief dictionaries. Typing, refresh and Back never query OCD.
+    private func confirmChineseMiss() {
+        let term = TextRouter.normalize(text),current = generation,entered = Performance.now()
+        let previous = snapshot(),ticket = UUID()
+        openingDetail = true; navigationTicket = ticket
+        oxfordTask = Task {
+            let value = await oxfordEngine.lookup(term)
+            guard generation == current,navigationTicket == ticket,!Task.isCancelled else { return }
+            openingDetail = false
+            if let value { openResolved(term,value: .empty,entered: entered,previous: previous,initialBilingual: value) }
+            else { translate() }
+        }
     }
     func translate() {
         translationTask?.cancel()
@@ -331,9 +324,8 @@ import SwiftUI
             let entries = result.entries + result.lemmas
             return entries.map { "\($0.word) [\($0.phonetic)]\n\($0.displayDefinition)\n标签：\($0.tags)\n词形：\($0.formsDescription)" }.joined(separator: "\n\n") + (result.relations.isEmpty ? "" : "\n" + result.relations.map(\.description).joined(separator: "、"))
         }
-        if !chineseCandidates.isEmpty { return chineseCandidates.map { $0.word+"："+$0.displayDefinition }.joined(separator: "\n") + (oxford.map { "\n"+$0 } ?? "") }
+        if !chineseCandidates.isEmpty { return chineseCandidates.map { $0.word+"："+$0.displayDefinition }.joined(separator: "\n") }
         if !wordnetParts.isEmpty { return EntryCopyFormatter.wordnet(TextRouter.normalize(text),parts: wordnetParts) }
-        if let oxford { return oxford }
         if !cedictEntries.isEmpty { return cedictEntries.map { $0.pinyin+"\n"+$0.definitions.joined(separator: "; ") }.joined(separator: "\n") }
         if localReady && TextRouter.route(text) == .local && text.split(separator: " ").count == 1 { return "未收录" }
         return nil
@@ -342,7 +334,7 @@ import SwiftUI
         guard let userStore, let snapshot = historyResult() else { return }
         let value = text, elapsed = Performance.milliseconds(since: historyStarted) / 1000, submitted = historySubmitted
         do {
-            if try await userStore.record(text: value, result: snapshot, kind: translation.isEmpty ? "lookup" : "translation", elapsed: elapsed, submitted: submitted, resultIsPlain: translation.isEmpty && (!result.isEmpty || !wordnetParts.isEmpty || savedSnapshot != nil || !chineseCandidates.isEmpty || oxford != nil || !cedictEntries.isEmpty)) { libraryChanged?() }
+            if try await userStore.record(text: value, result: snapshot, kind: translation.isEmpty ? "lookup" : "translation", elapsed: elapsed, submitted: submitted, resultIsPlain: translation.isEmpty && (!result.isEmpty || !wordnetParts.isEmpty || savedSnapshot != nil || !chineseCandidates.isEmpty || !cedictEntries.isEmpty)) { libraryChanged?() }
         } catch { status = "历史记录保存失败：\(error.localizedDescription)" }
     }
     func refreshFavorites() {
@@ -384,13 +376,6 @@ import SwiftUI
                 let values = (try? await dictionary.reverseLookup(term)) ?? []
                 guard generation == current,!Task.isCancelled else { return }; chineseCandidates = values; reverseReady = true; finishChineseQuery()
             } }
-            if !chineseOxfordReady { oxfordTask = Task {
-                let value = await bilingualDefinition(term)
-                guard generation == current,!Task.isCancelled else { return }; oxford = value; chineseOxfordReady = true; finishChineseQuery()
-            } }
-        } else if detail == nil,oxford == nil,text.split(separator: " ").count == 1 {
-            let current = generation,term = TextRouter.normalize(text)
-            oxfordTask = Task { let value = await bilingualDefinition(term); guard generation == current,!Task.isCancelled else { return }; oxford = value }
         }
         return true
     }
@@ -408,30 +393,30 @@ import SwiftUI
         }
     }
     private func snapshot() -> Snapshot {
-        Snapshot(text: text,result: result,candidates: candidates,selected: selectedCandidate,oxford: oxford,status: status,translation: translation,source: sourceLabel,ocr: ocrOriginal,saved: savedSnapshot,ready: localReady,retry: canRetry,needsKey: needsKey,automatic: autoRequest,submitted: historySubmitted,started: historyStarted,detail: detail,chineseCandidates: chineseCandidates,reverseReady: reverseReady,chineseOxfordReady: chineseOxfordReady,wordnetParts: wordnetParts,spellingSuggestions: spellingSuggestions,dictionaryRevision: dictionaryRevision,readinessRevision: readinessRevision,cedictEntries: cedictEntries,cedictWords: cedictWords,cedictReady: cedictReady)
+        Snapshot(text: text,result: result,candidates: candidates,selected: selectedCandidate,status: status,translation: translation,source: sourceLabel,ocr: ocrOriginal,saved: savedSnapshot,ready: localReady,retry: canRetry,needsKey: needsKey,automatic: autoRequest,submitted: historySubmitted,started: historyStarted,detail: detail,chineseCandidates: chineseCandidates,reverseReady: reverseReady,wordnetParts: wordnetParts,spellingSuggestions: spellingSuggestions,dictionaryRevision: dictionaryRevision,readinessRevision: readinessRevision,cedictEntries: cedictEntries,cedictWords: cedictWords,cedictReady: cedictReady)
     }
     private func apply(_ state: Snapshot) {
-        text = state.text; result = state.result; oxford = state.oxford; candidates = state.candidates; selectedCandidate = state.selected
+        text = state.text; result = state.result; candidates = state.candidates; selectedCandidate = state.selected
         status = state.status; translation = state.translation; sourceLabel = state.source; ocrOriginal = state.ocr; savedSnapshot = state.saved
         localReady = state.ready; canRetry = state.retry; needsKey = state.needsKey; autoRequest = state.automatic
         historySubmitted = state.submitted; historyStarted = state.started; detail = state.detail; isLoading = false
-        chineseCandidates = state.chineseCandidates; reverseReady = state.reverseReady; chineseOxfordReady = state.chineseOxfordReady
+        chineseCandidates = state.chineseCandidates; reverseReady = state.reverseReady
         // A restored page can predate a refresh performed while its detail was visible.
         dictionaryRevision = state.dictionaryRevision
         wordnetParts = state.wordnetParts; spellingSuggestions = state.spellingSuggestions
         readinessRevision = state.readinessRevision
         cedictEntries = state.cedictEntries; cedictWords = state.cedictWords; cedictReady = state.cedictReady
     }
-    private func openResolved(_ term: String,value: DictionaryResult,entered: UInt64 = Performance.now(),previous: Snapshot? = nil) {
-        let chineseHistory = TextRouter.route(term) == .oxford ? historyResult() : nil
+    private func openResolved(_ term: String,value: DictionaryResult,entered: UInt64 = Performance.now(),previous: Snapshot? = nil,initialBilingual: OxfordLookup? = nil) {
+        let chineseHistory = TextRouter.route(term) == .oxford ? (historyResult() ?? initialBilingual?.firstDefinition) : nil
         detailStack.append(previous ?? snapshot()); detail?.cancel()
         historyTask?.cancel(); queryTask?.cancel(); oxfordTask?.cancel(); translationTask?.cancel()
         generation = UUID(); pendingLocalMetric = nil; pendingCacheMetric = nil
-        text = term; result = value; oxford = nil; candidates = []; chineseCandidates = []; selectedCandidate = -1; status = ""; translation = ""; sourceLabel = ""; savedSnapshot = nil; ocrOriginal = nil
+        text = term; result = value; candidates = []; chineseCandidates = []; selectedCandidate = -1; status = ""; translation = ""; sourceLabel = ""; savedSnapshot = nil; ocrOriginal = nil
         localReady = true; pendingSubmit = false; historySubmitted = true; isLoading = false; canRetry = false; needsKey = false
         detail = WordDetailModel(term: term,dictionary: dictionary,bilingual: oxfordEngine,english: englishDictionary,thesaurus: thesaurus,wordnet: wordnet,cedict: cedict,engine: deepSeek,cache: cache,keyProvider: keyProvider)
         detail?.dictionaryStates = dictionaryStates
-        detail?.start(entered: entered)
+        detail?.start(entered: entered,initialBilingual: initialBilingual)
         // Capture the confirmed term now: a fast Back must not record the restored input instead.
         if let userStore,let saved = chineseHistory ?? historyResult() {
             let elapsed = Performance.milliseconds(since: historyStarted) / 1000
@@ -445,14 +430,10 @@ import SwiftUI
         detail?.cancel(); detailStack.forEach { $0.detail?.cancel() }; detail = nil; detailStack.removeAll()
         navigationTicket = UUID(); openingDetail = false
     }
-    private func bilingualDefinition(_ term: String) async -> String? {
-        let roots = TextRouter.route(term) == .local ? (try? await dictionary.wordForms([term.lowercased()]))?[term.lowercased()] ?? [] : []
-        return await oxfordEngine.definition(term,lemmas: roots)
-    }
     var copyText: String {
         let term = detail?.term ?? TextRouter.normalize(text)
         if TextRouter.route(term) == .oxford {
-            return EntryCopyFormatter.chinese(term,words: detail?.chineseWords ?? chineseCandidates,oxford: detail?.oxford ?? oxford,cedict: detail?.cedictEntries ?? cedictEntries)
+            return EntryCopyFormatter.chinese(term,words: detail?.chineseWords ?? chineseCandidates,oxford: detail?.oxford,cedict: detail?.cedictEntries ?? cedictEntries)
         }
         if TextRouter.route(term) == .translation { return [ocrOriginal ?? term,translation].filter { !$0.isEmpty }.joined(separator: "\n") }
         let entries = result.lemmas+result.entries

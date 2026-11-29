@@ -28,7 +28,7 @@ struct MenuPanelAnchor { let rect: CGRect; let screen: PanelScreen }
     private var localMonitor: Any?
     private var lastMouse = CGPoint.zero
     private var measuredHeight: CGFloat = 260
-    init(model: QueryModel,preferences: PanelPreferences,kind: QueryPanelKind,actions: PanelActions = PanelActions(),overview: PanelOverview? = nil) {
+    init(model: QueryModel,preferences: PanelPreferences,kind: QueryPanelKind,actions: PanelActions = PanelActions(),overview: PanelOverview? = nil,updates: UpdateModel? = nil) {
         self.model = model; self.preferences = preferences; self.kind = kind; self.overview = overview ?? PanelOverview()
         window = FloatingQueryPanel(contentRect: CGRect(x: 0,y: 0,width: PanelGeometry.width,height: 260),styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
         super.init()
@@ -39,7 +39,7 @@ struct MenuPanelAnchor { let rect: CGRect; let screen: PanelScreen }
         window.isOpaque = true; window.backgroundColor = Theme.paperNS; window.hasShadow = false
         window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]; window.delegate = self
         window.dismissed = { [weak self] in self?.escape() }
-        let content = QueryView(model: model,preferences: preferences,presentation: presentation,overview: self.overview,kind: kind,actions: actions,hide: { [weak self] in self?.hide() },resized: { [weak self] height in self?.resize(height) })
+        let content = QueryView(model: model,preferences: preferences,presentation: presentation,overview: self.overview,updates: updates ?? .disabled(),kind: kind,actions: actions,hide: { [weak self] in self?.hide() },resized: { [weak self] height in self?.resize(height) })
         #if DEBUG
         let view = FirstMouseHostingView(rootView: content.environment(\.expandedDiagnosticSections,model.expandedDiagnosticSections))
         #else

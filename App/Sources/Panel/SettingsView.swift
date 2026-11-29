@@ -93,8 +93,33 @@ import Combine
         do { try KeyStore.save(key);aiCredentialLoaded(hasOwnKey: !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty);notice = "已保存到系统钥匙串" } catch { notice = error.localizedDescription } }
     func clearCache() { Task { do { try await cache?.clear(); notice = "缓存已清空" } catch { notice = error.localizedDescription } } }
 }
+struct UpdateSettingsSection: View {
+    @ObservedObject var updates: UpdateModel
+    var body: some View {
+        VStack(alignment: .leading,spacing: 0) {
+            HStack {
+                Text("自动检查更新").font(Theme.font(Theme.control,weight: .bold));Spacer()
+                SegmentedSwitch(title: "自动检查更新",isOn: Binding(get: { updates.state.automatic },set: { updates.setAutomatic($0) })).accessibilityIdentifier("settings.updates.automatic")
+            }.padding(.horizontal,Theme.padding)
+            Text("当前版本 "+updates.configuration.currentVersion).font(Theme.mono(Theme.caption)).foregroundStyle(Theme.muted).padding(Theme.padding).accessibilityIdentifier("settings.updates.version")
+            BrutalCellRow(count: 2) { index in
+                if index == 0 {
+                    Button { updates.manualCheck() } label: { Text("检查更新").brutalCellLabel() }.buttonStyle(BrutalButtonStyle()).disabled(updates.result == .checking).accessibilityIdentifier("settings.updates.check")
+                } else {
+                    HStack(spacing: Theme.compact) {
+                        Text(updates.message).font(Theme.font(Theme.caption)).accessibilityIdentifier("settings.updates.result")
+                        if let release = updates.manualRelease {
+                            Button("前往下载") { if updates.configuration.safeDownload(release.url) { NSWorkspace.shared.open(release.url) } }.font(Theme.font(Theme.caption)).buttonStyle(BrutalButtonStyle()).accessibilityIdentifier("settings.updates.download")
+                        }
+                    }.padding(Theme.compact).accessibilityElement(children: .contain)
+                }
+            }
+        }
+    }
+}
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    @ObservedObject var updates: UpdateModel = .disabled()
     var loadOnAppear = true // Offline previews never read KeyStore or login-item state.
     @FocusState private var keyFocused: Bool
     var body: some View {
@@ -149,6 +174,7 @@ struct SettingsView: View {
                     Text("开机自启").font(Theme.font(Theme.control,weight: .bold)); Spacer()
                     SegmentedSwitch(title: "开机自启",isOn: Binding(get: { model.launchAtLogin },set: { model.setLaunch($0) }))
                 }.padding(Theme.padding)
+                if updates.enabled { heading("更新");UpdateSettingsSection(updates: updates) }
                 heading("诊断")
                 Button {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Performance.shared.json(),forType: .string); model.notice = "性能数据已复制"
@@ -181,7 +207,7 @@ struct SettingsView: View {
 @MainActor final class SettingsWindowController {
     private let window: NSWindow
     private let model: SettingsModel
-    init(model: SettingsModel) {
+    init(model: SettingsModel,updates: UpdateModel? = nil) {
         self.model = model
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Theme.settingsWidth, height: Theme.settingsHeight), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         #if DEBUG
@@ -189,7 +215,7 @@ struct SettingsView: View {
         window.standardWindowButton(.closeButton)?.setAccessibilityIdentifier("settings.close")
         #endif
         window.title = "设置"; window.isReleasedWhenClosed = false
-        window.contentView = FirstMouseHostingView(rootView: SettingsView(model: model))
+        window.contentView = FirstMouseHostingView(rootView: SettingsView(model: model,updates: updates ?? .disabled()))
         window.center()
     }
     func show(dictionaries: Bool = false) { model.refreshDictionaries();model.refreshAIStatus(); NSApplication.shared.activate(); window.makeKeyAndOrderFront(nil); if dictionaries { model.dictionaryFocus &+= 1 } }
