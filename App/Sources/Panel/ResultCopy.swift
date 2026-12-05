@@ -12,13 +12,21 @@ enum EntryCopyFormatter {
         ([term]+entries.map(\.displayDefinition)+examples).filter { !$0.isEmpty }.joined(separator: "\n")
     }
     static func chinese(_ term: String,words: [DictionaryEntry],oxford: String?,cedict: [CEDICTEntry]) -> String {
+        #if !APP_STORE
         let native = oxford.map { ChineseOxfordFormatter.entry($0,exampleLimit: 0) }
         let pinyin = native?.pinyin ?? cedict.map(\.pinyin).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "／")
+        #else
+        let pinyin = cedict.map(\.pinyin).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "／")
+        #endif
         var lines = [term+(pinyin.isEmpty ? "" : " "+pinyin)]
         if !words.isEmpty { lines += ["英文对应词："]+words.map { $0.word+" "+DictionaryPresentation.reverseMeaning($0) } }
+        #if !APP_STORE
         let senses = native?.blocks.compactMap { block -> String? in
             switch block { case .sense(_,let text),.text(let text): return text;default:return nil }
         } ?? cedict.flatMap(\.definitions)
+        #else
+        let senses = cedict.flatMap(\.definitions)
+        #endif
         lines += senses.prefix(3)
         return lines.joined(separator: "\n")
     }
@@ -66,7 +74,7 @@ extension View {
     private let clock: () -> TimeInterval
     private let write: @MainActor (String) -> Bool
     private let automatic: Bool
-    init(clock: @escaping () -> TimeInterval = DictionarySettingsPolicy.now,automatic: Bool = true,write: @escaping @MainActor (String) -> Bool = ResultClipboard.write) {
+    init(clock: @escaping () -> TimeInterval = { Double(Performance.now()) / 1_000_000_000 },automatic: Bool = true,write: @escaping @MainActor (String) -> Bool = ResultClipboard.write) {
         self.clock = clock;self.automatic = automatic;self.write = write
     }
     func copy(_ text: String) {

@@ -16,7 +16,11 @@ final class Task16CompatibilityTests: XCTestCase {
         XCTAssertTrue(MacOSCompatibility.configured(systemVersion: version(27),arguments: ["-ForceMacOS26PathsExtra"]).usesModernAudio)
     }
     @MainActor func testForcedLegacyButtonTogglesSamePanelBelowInjectedIcon() throws {
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(disabled: true),keyProvider: { "" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(),keyProvider: { "" })
+        #endif
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Task16Panel-"+UUID().uuidString+".plist")
         let panel = QueryPanelController(model: model,preferences: PanelPreferences(store: PanelPreferenceFile(url: url)),kind: .menu)
         let screen = PanelScreen(frame: CGRect(x: -20000,y: -20000,width: 1440,height: 900),visibleFrame: CGRect(x: -20000,y: -20000,width: 1440,height: 875))
@@ -33,7 +37,11 @@ final class Task16CompatibilityTests: XCTestCase {
         button.performClick(nil);XCTAssertFalse(panel.window.isVisible)
     }
     @MainActor func testLegacyStatusMouseDownBeforeButtonActionClosesWithoutReopening() throws {
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(disabled: true),keyProvider: { "" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(),keyProvider: { "" })
+        #endif
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Task16Click-"+UUID().uuidString+".plist")
         let preferences = PanelPreferences(store: PanelPreferenceFile(url: url))
         let panel = QueryPanelController(model: model,preferences: preferences,kind: .menu)

@@ -26,14 +26,22 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         XCTFail("详情测试等待超时"); throw AppFailure("详情测试等待超时")
     }
     func query(_ network: DetailTransport = DetailTransport(),store: UserStore? = nil) throws -> QueryModel {
+        #if !APP_STORE
         QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(fixtures: UITestDictionaryFixtures.bilingual),deepSeek: DeepSeekEngine(transport: network),cache: nil,userStore: store,english: OxfordDictionary(identifier: OxfordDictionary.englishIdentifier,fixtures: UITestDictionaryFixtures.english),thesaurus: OxfordDictionary(identifier: OxfordDictionary.thesaurusIdentifier,fixtures: UITestDictionaryFixtures.thesaurus),keyProvider: { "test-placeholder" })
+        #else
+        QueryModel(dictionary: try LocalTests().dictionary(),deepSeek: DeepSeekEngine(transport: network),cache: nil,userStore: store,keyProvider: { "test-placeholder" })
+        #endif
     }
     func ready(_ model: QueryModel,_ text: String) async throws {
         model.text = text; model.changed()
         try await waitFor { !model.result.isEmpty }
     }
-    func detail(_ text: String,network: DetailTransport = DetailTransport(),cache: TranslationCache? = nil,delay: UInt64 = 0,key: @escaping () throws -> String = { "test-placeholder" }) throws -> WordDetailModel {
+    func detail(_ text: String,network: DetailTransport = DetailTransport(),cache: TranslationCache? = nil,delay: UInt64 = 0,key: @escaping @Sendable () throws -> String = { "test-placeholder" }) throws -> WordDetailModel {
+        #if !APP_STORE
         WordDetailModel(term: text,dictionary: try LocalTests().dictionary(),bilingual: OxfordDictionary(fixtures: UITestDictionaryFixtures.bilingual),english: OxfordDictionary(identifier: OxfordDictionary.englishIdentifier,fixtures: UITestDictionaryFixtures.english),thesaurus: OxfordDictionary(identifier: OxfordDictionary.thesaurusIdentifier,fixtures: UITestDictionaryFixtures.thesaurus),engine: DeepSeekEngine(transport: network),cache: cache,keyProvider: key,exampleDelay: delay)
+        #else
+        WordDetailModel(term: text,dictionary: try LocalTests().dictionary(),wordnet: WordNetDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/wordnet.sqlite").path),engine: DeepSeekEngine(transport: network),cache: cache,keyProvider: key,exampleDelay: delay)
+        #endif
     }
     func testEnterWithoutCandidateOpensCurrentLocalTermAndHidesCandidates() async throws {
         let model = try query(); try await ready(model,"commit")
@@ -124,6 +132,7 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         let reopened = try detail("commit",network: network,cache: cache,key: { throw DeepSeekFailure.missingKey }); reopened.start()
         try await waitFor { reopened.aiStatus == "来自缓存" }; XCTAssertEqual(network.count,1); reopened.cancel()
     }
+    #if !APP_STORE
     func testPhraseAutomaticallyRequestsWithCompletedOfflineExamplesAndNoDuplicateEnter() async throws {
         let network = DetailTransport(),model = try detail("commit a crime",network: network)
         model.start(); try await waitFor { !model.aiLoading && !model.aiText.isEmpty }
@@ -131,6 +140,8 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         XCTAssertEqual(network.payload["offlineExamples"] as? [String],model.examples)
         XCTAssertEqual(network.payload["term"] as? String,"commit a crime"); model.cancel()
     }
+    #endif
+    #if !APP_STORE
     func testPhraseDeadlineStartsWithoutExamplesAndLateExamplesDoNotRequestAgain() async throws {
         let network = DetailTransport(),model = try detail("commit a crime",network: network,delay: 650_000_000)
         let start = Performance.now(); model.start(); try await waitFor { network.count == 1 }
@@ -139,6 +150,8 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         XCTAssertEqual(network.payload["offlineExamples"] as? [String],[])
         try await waitFor { model.offlineRevision > 0 }; XCTAssertEqual(model.examples.count,1); XCTAssertEqual(network.count,1); model.cancel()
     }
+    #endif
+    #if !APP_STORE
     func testPhraseCacheImmediateEvenWhileExampleSearchIsPendingAndKeyIsMissing() async throws {
         let cache = try TranslationCache(path: testDatabasePath()),network = DetailTransport()
         try await cache.put(DetailPrompt.key("commit a crime",phrase: true),value: "短语缓存")
@@ -146,6 +159,8 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         model.start(); try await waitFor { model.aiStatus == "来自缓存" }
         XCTAssertEqual(model.offlineRevision,0); XCTAssertEqual(model.aiText,"短语缓存"); XCTAssertEqual(network.count,0); model.cancel()
     }
+    #endif
+    #if !APP_STORE
     func testPhraseNetworkFailureCanRetryAndMissingKeyKeepsOfflineContent() async throws {
         let network = DetailTransport(failFirst: true),model = try detail("commit a crime",network: network)
         model.start(); try await waitFor { model.aiRetry }; XCTAssertFalse(model.examples.isEmpty)
@@ -153,11 +168,14 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         let noKey = try detail("commit a crime",key: { "" }); noKey.start()
         try await waitFor { noKey.needsKey }; XCTAssertTrue(noKey.aiRetry); XCTAssertEqual(noKey.examples.count,1); noKey.cancel()
     }
+    #endif
+    #if !APP_STORE
     func testLeavingBeforeDeadlineCancelsAutomaticRequest() async throws {
         let network = DetailTransport(),model = try detail("commit a crime",network: network,delay: 800_000_000)
         model.start(); model.cancel(); try await Task.sleep(nanoseconds: 250_000_000)
         XCTAssertEqual(network.count,0); XCTAssertEqual(model.offlineRevision,0)
     }
+    #endif
     func testInputChangeDiscardsPendingNavigationAndCompletedPhraseDoesNotRefetchOnBack() async throws {
         let network = DetailTransport(),model = try query(network)
         try await ready(model,"commit"); model.openDetail("commit a crime")
@@ -168,6 +186,7 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         model.back(); XCTAssertEqual(model.detail?.term,"commit a crime")
         try await Task.sleep(nanoseconds: 250_000_000); XCTAssertEqual(network.count,1); model.hide()
     }
+    #if !APP_STORE
     func testMissingSystemDictionariesQuietlyOmitSections() async throws {
         let disabled = OxfordDictionary(disabled: true)
         let model = WordDetailModel(term: "commit",dictionary: try LocalTests().dictionary(),bilingual: disabled,english: disabled,thesaurus: disabled,engine: DeepSeekEngine(transport: DetailTransport()),cache: nil,keyProvider: { "" })
@@ -175,10 +194,17 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         XCTAssertNil(model.oxford); XCTAssertTrue(model.english.isEmpty); XCTAssertTrue(model.synonyms.isEmpty)
         XCTAssertEqual(model.notice,""); XCTAssertEqual(model.aiStatus,""); model.cancel()
     }
+    #endif
     func testLeavingDuringWordStreamCancelsAndDoesNotKeepPartialAsCompleted() async throws {
         let network = MockNetwork([.response(200,"text/event-stream"),.data(Data(MockNetwork.content("partial").utf8))],hold: true)
+        #if !APP_STORE
         let disabled = OxfordDictionary(disabled: true)
+        #endif
+        #if !APP_STORE
         let model = WordDetailModel(term: "commit",dictionary: try LocalTests().dictionary(),bilingual: disabled,english: disabled,thesaurus: disabled,engine: DeepSeekEngine(transport: network),cache: nil,keyProvider: { "test-placeholder" })
+        #else
+        let model = WordDetailModel(term: "commit",dictionary: try LocalTests().dictionary(),engine: DeepSeekEngine(transport: network),cache: nil,keyProvider: { "test-placeholder" })
+        #endif
         model.start(); model.explain(); try await waitFor { model.aiText == "partial" }
         model.cancel(); try await waitFor { network.didTerminate }
         XCTAssertEqual(model.aiText,""); XCTAssertFalse(model.aiLoading)
@@ -211,12 +237,14 @@ final class DetailTransport: NetworkTransport, @unchecked Sendable {
         for metric in [Metric.detailOfflineDisplay,.detailEnglish,.detailSynonyms,.phraseAIFirst,.phraseAICacheDisplay] { XCTAssertEqual(metrics[metric.rawValue]?["count"] as? Int,1) }
         XCTAssertFalse(value.contains("commit")); XCTAssertFalse(value.contains("text"))
     }
+    #if !APP_STORE
     func testPrewarmDoesNotCountAsUserDictionaryLookup() async throws {
         let before = Performance.shared.json()
         let dictionary = OxfordDictionary(identifier: OxfordDictionary.englishIdentifier,fixtures: UITestDictionaryFixtures.english)
         await dictionary.prewarm()
         XCTAssertEqual(Performance.shared.json(),before)
     }
+    #endif
 }
 
 final class DetailContentTests: XCTestCase {
@@ -224,6 +252,7 @@ final class DetailContentTests: XCTestCase {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/SyntheticDictionaryDetail.json")
         return try JSONDecoder().decode([String: [String: String]].self,from: Data(contentsOf: path))
     }
+    #if !APP_STORE
     func testSyntheticEnglishSamplesKeepPartsSensesAndOneExample() throws {
         let raw = try samples()[OxfordDictionary.englishIdentifier]!
         XCTAssertEqual(raw.count,4)
@@ -239,6 +268,8 @@ final class DetailContentTests: XCTestCase {
         XCTAssertTrue(EnglishDictionaryFormatter.parts(raw["plim"]!).contains { $0.name == "noun" })
         XCTAssertTrue(EnglishDictionaryFormatter.parts(raw["lumby"]!).contains { $0.name == "adjective" })
     }
+    #endif
+    #if !APP_STORE
     func testSyntheticThesaurusSamplesGroupAndCap() throws {
         let raw = try samples()[OxfordDictionary.thesaurusIdentifier]!
         XCTAssertEqual(raw.count,3)
@@ -252,6 +283,8 @@ final class DetailContentTests: XCTestCase {
         XCTAssertEqual(commit.count,3); XCTAssertEqual(commit[0].words,["zindle","miv","threll","plim","ovrel"])
         XCTAssertEqual(commit[1].words.first,"grent")
     }
+    #endif
+    #if !APP_STORE
     func testDetailOxfordAllExamplesWhileNormalKeepsThree() throws {
         let raw = try samples()[OxfordDictionary.identifier]!["glimry"]!
         let normal = OxfordFormatter.blocks(raw),detail = OxfordFormatter.blocks(raw,exampleLimit: .max)
@@ -259,6 +292,7 @@ final class DetailContentTests: XCTestCase {
         XCTAssertFalse(detail.contains { if case .more = $0 { return true }; return false })
         XCTAssertGreaterThan(PhraseExamples.allExamples(raw).count,10)
     }
+    #endif
     func testStopwordsOrderAndSlashAlternatives() {
         XCTAssertEqual(PhraseExamples.coreWords("commit a crime with one's sb sth oneself"),["commit","crime"])
         let examples = ["crime can commit 犯罪", "commit a mistake/crime/offence 犯错／犯罪", "commit a crime 犯罪"]

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import ApplicationServices
+#if !APP_STORE
 
 @MainActor final class DictionaryAvailability: ObservableObject {
     @Published private(set) var states: [SystemDictionaryKind:SystemDictionaryReadiness] = [:]
@@ -180,6 +181,7 @@ struct DictionarySettingsDiagram: View {
     func show() { NSApplication.shared.activate(); window.makeKeyAndOrderFront(nil); model.start() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { model.dismiss(); return false }
 }
+#endif
 
 enum DictionaryCredits {
     struct Entry: Identifiable {

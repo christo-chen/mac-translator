@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 import AppKit
 import SwiftUI
@@ -147,3 +148,4 @@ final class OxfordRecordsTests: XCTestCase {
         model.hide()
     }
 }
+#endif

@@ -13,8 +13,12 @@ import XCTest
     func testSpellingFiltersLocalEntriesDeduplicatesAndCapsAtThree() {
         XCTAssertEqual(WordMissPolicy.filtered(["recieve","missing","receive","Receive","receipt","receiver","receiving"],collected: ["recieve","receive","receipt","receiver","receiving"],term: "recieve"),["receive","receipt","receiver"])
     }
-    func model(_ transport: DetailTransport = DetailTransport(),cache: TranslationCache? = nil,wordnet: WordNetDictionary = .unavailable,key: @escaping () throws -> String = { "test-placeholder" }) throws -> QueryModel {
+    func model(_ transport: DetailTransport = DetailTransport(),cache: TranslationCache? = nil,wordnet: WordNetDictionary = .unavailable,key: @escaping @Sendable () throws -> String = { "test-placeholder" }) throws -> QueryModel {
+        #if !APP_STORE
         QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(disabled: true),deepSeek: DeepSeekEngine(transport: transport),cache: cache,english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),wordnet: wordnet,spelling: { _ in ["commit","nonexistentqqq","crime","commit","hello","go"] },keyProvider: key)
+        #else
+        QueryModel(dictionary: try LocalTests().dictionary(),deepSeek: DeepSeekEngine(transport: transport),cache: cache,wordnet: wordnet,spelling: { _ in ["commit","nonexistentqqq","crime","commit","hello","go"] },keyProvider: key)
+        #endif
     }
     func testSingleMissWaitsForEnterThenStreamsAndCachesInNewNamespace() async throws {
         let transport = DetailTransport(),cache = try TranslationCache(path: testDatabasePath()),model = try model(transport,cache: cache)

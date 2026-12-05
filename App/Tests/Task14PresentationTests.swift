@@ -13,12 +13,14 @@ import AppKit
     }
     func testWordnetChinesePartLabelsAndUnnumberedElide() {
         for (raw,expected) in [("noun","名词"),("verb","动词"),("adjective","形容词"),("adjective satellite","形容词"),("adverb","副词")] { XCTAssertEqual(EnglishPartOfSpeech.display(raw),expected) }
+#if !APP_STORE
         let raw = "elide | BrE ɪˈlaɪd | transitive verb 省略 shěnglüè ‹syllable, vowel›"
         let blocks = OxfordFormatter.blocks(raw)
         XCTAssertTrue(blocks.contains(.part("及物动词")))
         XCTAssertTrue(blocks.contains(.text("省略 shěnglüè ‹syllable, vowel›")))
         XCTAssertEqual(OxfordFormatter.blocks("commit | BrE kəˈmɪt | A. verb ① 承诺").filter { if case .part = $0 { return true };return false },[.part("动词")])
         XCTAssertTrue(OxfordFormatter.blocks("word | sound | verbatim text").contains(.text("verbatim text")))
+#endif
     }
     func testEnglishChineseAndPhraseCopyFormatsExcludeAI() {
         let entry = DictionaryEntry(word: "commit",phonetic: "kəˈmɪt",definition: "",translation: "v. 承诺\\nn. 承诺",tags: "cet4 ielts",exchange: "")

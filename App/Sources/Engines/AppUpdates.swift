@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 import Combine
 
@@ -195,3 +196,12 @@ struct UpdateClock: Sendable {
         } catch { if !automatic { result = .failed } }
     }
 }
+#endif
+
+#if APP_STORE
+import Combine
+// Shared view constructors accept an update model in both distributions.
+final class UpdateModel: ObservableObject {
+    static func disabled() -> UpdateModel { UpdateModel() }
+}
+#endif

@@ -61,6 +61,7 @@ final class PresentationTests: XCTestCase {
         let saved = try await store.history(); XCTAssertEqual(saved.count,7,"只隐藏面板展示，不删除已有历史")
         XCTAssertEqual(overview.favoriteCount,1)
     }
+    #if !APP_STORE
     func testOxfordEntryIsStructured() {
         let raw = "what | BrE w\u{252}t, AmE (h)w\u{259}t | A. pronoun \u{2460} (in direct questions) \u{4EC0}\u{4E48} \u{25B8} what is happening? \u{25B8} ask what he wants \u{25B8} three \u{25B8} four \u{25B8} five \u{2461} (in exclamations) B. determiner \u{2460} which"
         let blocks = OxfordFormatter.blocks(raw)
@@ -74,6 +75,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(blocks.contains(.sense(number: "\u{2461}", text: "(in exclamations)")))
         XCTAssertEqual(OxfordFormatter.blocks("\u{82F9}\u{679C} apple"), [.text("\u{82F9}\u{679C} apple")])
     }
+    #endif
     func testRecentSkipsSingleLetters() {
         XCTAssertFalse(DictionaryPresentation.showsInRecent("h"))
         XCTAssertFalse(DictionaryPresentation.showsInRecent(" a. "))

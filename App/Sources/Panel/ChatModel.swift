@@ -23,19 +23,29 @@ enum ChatMessages {
     @Published var errorMessage = ""
     var openSettings: (() -> Void)?
     private let engine: DeepSeekEngine
-    private let keyProvider: () throws -> String
+    private let keyProvider: @Sendable () throws -> String
     private var task: Task<Void, Never>?
     private var generation = UUID()
-    init(engine: DeepSeekEngine = DeepSeekEngine(), keyProvider: @escaping () throws -> String = { try KeyStore.read() ?? "" }) { self.engine = engine; self.keyProvider = keyProvider }
+    init(engine: DeepSeekEngine = DeepSeekEngine(), keyProvider: @escaping @Sendable () throws -> String = { try KeyStore.read() ?? "" }) { self.engine = engine; self.keyProvider = keyProvider }
     func send() {
         let input = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty, !isLoading else { return }
-        let messages = ChatMessages.assemble(completed: turns, user: input)
-        turns.append(ChatTurn(user: input)); let index = turns.count - 1
-        draft = ""; isLoading = true; errorMessage = ""; generation = UUID(); let ticket = generation
+        turns.append(ChatTurn(user: input))
+        draft = ""
+        sendTurn(at: turns.count - 1)
+    }
+    #if APP_STORE
+    func continueAfterConsent() {
+        guard !isLoading, errorMessage == AIConsentRequired.message, let index = turns.indices.last else { return }
+        sendTurn(at: index)
+    }
+    #endif
+    private func sendTurn(at index: Int) {
+        let messages = ChatMessages.assemble(completed: turns, user: turns[index].user)
+        isLoading = true; errorMessage = ""; generation = UUID(); let ticket = generation
         task = Task {
             do {
-                let key = try keyProvider()
+                let key = try await KeyStore.keyForAI(using: keyProvider)
                 for try await text in engine.stream(messages: messages,key: key,purpose: .chat) {
                     guard !Task.isCancelled, ticket == generation else { return }
                     turns[index].assistant += text

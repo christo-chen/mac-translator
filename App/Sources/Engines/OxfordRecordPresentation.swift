@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Display-only structure. Original records remain available to copy/history and
@@ -323,3 +324,4 @@ enum OxfordRecordPresentation {
         return value as String
     }
 }
+#endif

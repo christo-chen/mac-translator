@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 enum SystemDictionaryReadiness: String,Equatable,Sendable {
@@ -49,3 +50,4 @@ final class SystemDictionaryStatus: @unchecked Sendable {
         return "启用系统词典可查看"+missing.map { $0 == .english ? "英英释义" : "同义词" }.joined(separator: "和")
     }
 }
+#endif

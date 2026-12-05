@@ -1,3 +1,4 @@
+#if !APP_STORE
 import SwiftUI
 
 struct DictionaryHints: View {
@@ -16,3 +17,4 @@ struct DictionaryHints: View {
         }
     }
 }
+#endif

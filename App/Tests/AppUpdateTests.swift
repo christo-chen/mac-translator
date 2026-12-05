@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 import Foundation
 
@@ -201,3 +202,4 @@ private final class UpdateRequestGate: @unchecked Sendable {
         try store.save(value);XCTAssertEqual(try store.load(),value)
     }
 }
+#endif

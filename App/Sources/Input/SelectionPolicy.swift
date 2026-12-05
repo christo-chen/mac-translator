@@ -17,6 +17,10 @@ struct SelectionObservation: Equatable {
 enum SelectionIconDecision: Equatable { case hidden, selectedText(String), candidate }
 enum SelectionIconDismissal: Equatable { case timeout, outsideClick, typing, disabled, permissionLost, ownApplication, clicked }
 enum SelectionPolicy {
+    static func selectedText(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
+    }
     static let lifetime: TimeInterval = 3
     static let minimumDrag: Double = 4 // AppKit points; a plain click or small jitter is ignored.
     static func decide(_ observation: SelectionObservation) -> SelectionIconDecision {

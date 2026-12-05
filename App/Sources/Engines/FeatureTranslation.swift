@@ -9,13 +9,13 @@ enum FeatureTranslation {
     }
     static func request(engine: DeepSeekEngine,purpose: AIPurpose = .document,keyProvider: @escaping @Sendable () throws -> String = { try KeyStore.read() ?? "" }) -> DocumentRequest {
         { messages in
-            try await collect(engine: engine,messages: messages,key: keyProvider(),purpose: purpose)
+            try await collect(engine: engine,messages: messages,key: KeyStore.keyForAI(using: keyProvider),purpose: purpose)
         }
     }
     static func document(engine: DeepSeekEngine,keyProvider: @escaping @Sendable () throws -> String) -> (DocumentAdmission,DocumentRoutedRequest) {
         let sessions = AIDocumentSessions(engine: engine)
-        return ({ id in _ = try await sessions.context(id,key: keyProvider()) },{ messages,id in
-            let key = try keyProvider(),context = try await sessions.context(id,key: key)
+        return ({ id in _ = try await sessions.context(id,key: KeyStore.keyForAI(using: keyProvider)) },{ messages,id in
+            let key = try await KeyStore.keyForAI(using: keyProvider),context = try await sessions.context(id,key: key)
             do { return try await collect(engine: engine,messages: messages,key: key,purpose: .document,context: context) }
             catch AIProxyFailure.badRequest where key.isEmpty {
                 await sessions.invalidate(id)

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AppKit
 import ApplicationServices
 import Carbon
@@ -14,7 +15,7 @@ import Carbon
         guard AXIsProcessTrusted() else { throw AppFailure("需要辅助功能权限，才能读取选中文字。请在系统设置中允许 Mac Translator。") }
         guard !reading else { return nil }; reading = true; defer { reading = false }
         let started = Performance.now()
-        if let text = await SelectionAccessibility.selectedText(pid: pid), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let text = SelectionPolicy.selectedText(await SelectionAccessibility.selectedText(pid: pid)) {
             Performance.shared.record(.selection,since: started); return text
         }
         // Finish this short clipboard transaction even if the caller is cancelled, so restoration always runs.
@@ -30,3 +31,4 @@ import Carbon
         return copied
     }
 }
+#endif

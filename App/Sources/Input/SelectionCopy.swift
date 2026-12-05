@@ -30,6 +30,7 @@ struct ClipboardSnapshot: Equatable {
         if !items.isEmpty { pasteboard.writeObjects(items) }
     }
 }
+#if !APP_STORE
 @MainActor enum SelectionCopy {
     static func read(clipboard: SelectionClipboard, requireChangedContents: Bool, sendCopy: () throws -> Void, wait: () async -> Void = { try? await Task.sleep(nanoseconds: 25_000_000) }) async throws -> String? {
         let original = clipboard.snapshot(), before = clipboard.changeCount
@@ -48,3 +49,4 @@ struct ClipboardSnapshot: Equatable {
         return nil // No copy occurred: clipboard is already unchanged, and the icon silently closes.
     }
 }
+#endif

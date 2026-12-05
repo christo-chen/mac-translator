@@ -43,6 +43,7 @@ import AppKit
     }
 }
 
+#if !APP_STORE
 @MainActor final class DictionaryStatusTests: XCTestCase {
     func testDisabledVersusEnabledButMissingAndRefresh() async throws {
         let enabled = SystemDictionaryStatus { SystemDictionaryKind.allCases.map(\.identifier) }
@@ -59,3 +60,4 @@ import AppKit
         let revision = disabled.revision; XCTAssertFalse(disabled.refresh()); XCTAssertEqual(disabled.revision,revision)
     }
 }
+#endif

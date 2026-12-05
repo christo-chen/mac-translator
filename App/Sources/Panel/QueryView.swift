@@ -27,6 +27,12 @@ struct QueryView: View {
     @ObservedObject var preferences: PanelPreferences
     @ObservedObject var presentation: PanelPresentation
     @ObservedObject var overview: PanelOverview
+    #if APP_STORE
+    @ObservedObject private var consent = AIConsent.shared
+    private var fundingReady: Bool { !consent.presenting && (consent.accepted || consent.declined) }
+    #else
+    private var fundingReady: Bool { true }
+    #endif
     @ObservedObject var updates: UpdateModel = .disabled()
     let kind: QueryPanelKind
     var actions: PanelActions
@@ -39,7 +45,8 @@ struct QueryView: View {
             searchRow
             ScrollView {
                 VStack(spacing: 0) {
-                    if features,model.detail == nil,let release = updates.banner {
+                    #if !APP_STORE
+                    if BuildCapabilities.checksUpdates,features,model.detail == nil,let release = updates.banner {
                         HStack(spacing: 4) {
                             Text("发现新版本 "+release.version).accessibilityIdentifier("updates.banner")
                             Text("·")
@@ -48,12 +55,15 @@ struct QueryView: View {
                             Button("忽略此版本") { updates.ignore() }.accessibilityIdentifier("updates.ignore")
                         }.font(Theme.font(Theme.caption)).buttonStyle(BrutalButtonStyle()).padding(Theme.compact).frame(maxWidth: .infinity,alignment: .leading)
                     }
-                    if features && model.showFundingNotice && !preferences.values.aiFundingHandled {
+                    #endif
+                    if features && fundingReady && model.showFundingNotice && !preferences.values.aiFundingHandled {
                         FundingNotice(acknowledge: { preferences.acknowledgeFunding() },settings: { preferences.acknowledgeFunding();actions.settings() })
                     }
-                    if DictionaryRecommendationPolicy.shouldShow(kind: kind,allowed: model.showDictionaryRecommendation,states: model.dictionaryStates,handled: preferences.values.oxfordGuideHandled,empty: features && model.detail == nil) {
+                    #if !APP_STORE
+                    if BuildCapabilities.dictionaryGuide,DictionaryRecommendationPolicy.shouldShow(kind: kind,allowed: model.showDictionaryRecommendation,states: model.dictionaryStates,handled: preferences.values.oxfordGuideHandled,empty: features && model.detail == nil) {
                         DictionaryRecommendation(preferences: preferences,open: { model.openDictionarySettings?() })
                     }
+                    #endif
                     if features { featureArea } else { QueryResultsView(model: model) }
                 }.frame(maxWidth: .infinity).fixedSize(horizontal: false,vertical: true)
                     .background(GeometryReader { geometry in Color.clear.preference(key: NaturalHeight.self,value: geometry.size.height) })
@@ -111,8 +121,10 @@ struct QueryView: View {
                 }
             }
             BrutalRule()
-            switchRow("划词","选中文字后旁边出现翻译按钮",isOn: Binding(get: { preferences.values.selectionEnabled },set: actions.selection),identifier: "panel.selection")
-            BrutalRule(thin: true)
+            if BuildCapabilities.automaticSelection {
+                switchRow("划词","选中文字后旁边出现翻译按钮",isOn: Binding(get: { preferences.values.selectionEnabled },set: actions.selection),identifier: "panel.selection")
+                BrutalRule(thin: true)
+            }
             switchRow("置顶","点别处时面板不收起",isOn: Binding(get: { preferences.values.pinned },set: { preferences.setPinned($0) }),identifier: "panel.pin")
             BrutalCellRow(count: 4) { index in
                 if index == 0 { footer("历史",identifier: "panel.action.macwindow",action: actions.mainWindow) }
@@ -289,6 +301,9 @@ struct QueryResultsView: View {
                     .accessibilityIdentifier("query.status")
                     #endif
                 HStack {
+                    #if APP_STORE
+                    ConsentReviewButton(message: model.status, onAgreement: model.translate)
+                    #endif
                     if model.needsKey { Button { model.openSettings?() } label: { Text("打开设置").padding(Theme.compact) }.buttonStyle(BrutalButtonStyle(bordered: true)) }
                     Spacer()
                     Button { model.translate() } label: { Text("重试").padding(Theme.compact) }.buttonStyle(BrutalButtonStyle(bordered: true))

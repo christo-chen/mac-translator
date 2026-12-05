@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 
 private final class GuideClock: @unchecked Sendable { private let lock = NSLock();private var storage = 0.0;var value: Double { get { lock.lock();defer { lock.unlock() };return storage } set { lock.lock();storage = newValue;lock.unlock() } } }
@@ -123,3 +124,4 @@ private final class GuidePreferenceStore: PanelPreferenceStore {
         XCTAssertTrue(reloaded.values.oxfordGuideHandled);XCTAssertTrue(reloaded.values.pinned);XCTAssertTrue(reloaded.values.selectionEnabled)
     }
 }
+#endif

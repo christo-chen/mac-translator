@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 
 final class OxfordLayerTests: XCTestCase {
@@ -219,3 +220,4 @@ final class OxfordLayerTests: XCTestCase {
         XCTAssertTrue(value.parts.flatMap(\.senses).map(\.raw).joined().contains("PHRASAL VERB"))
     }
 }
+#endif

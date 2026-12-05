@@ -11,11 +11,18 @@ import Combine
     @Published var cedictWords: Set<String> = []
     @Published var englishUsesWordNet = false
     @Published var synonymsUseWordNet = false
+    #if !APP_STORE
     @Published var dictionaryStates: [SystemDictionaryKind:SystemDictionaryReadiness] = [:]
     var usesCEDICT: Bool { oxford == nil && !cedictEntries.isEmpty }
+    #else
+    var usesCEDICT: Bool { !cedictEntries.isEmpty }
+    #endif
     var hasOpenContent: Bool { usesCEDICT || englishUsesWordNet || synonymsUseWordNet }
+    #if !APP_STORE
     var allDictionariesAvailable: Bool { dictionaryStates.count == 3 && dictionaryStates.values.allSatisfy { $0 == .available } }
+    #endif
     let coreWords: [String]
+    #if !APP_STORE
     @Published var missingDictionaries: [SystemDictionaryKind] = []
     @Published private(set) var oxfordPresentation: [OxfordRecordPresentation.Entry] = []
     @Published var oxfordLookup: OxfordLookup? {
@@ -26,6 +33,7 @@ import Combine
         get { oxfordLookup?.firstDefinition }
         set { oxfordLookup = newValue.map(OxfordLookup.legacy) }
     }
+    #endif
     @Published var phrases: [DictionaryEntry] = []
     @Published var synonyms: [ThesaurusFormatter.Group] = []
     @Published var english: [EnglishDictionaryFormatter.Part] = []
@@ -40,14 +48,16 @@ import Combine
     @Published private(set) var offlineRevision = 0
     @Published private(set) var aiRevision = 0
     private let dictionary: LocalDictionary
+    #if !APP_STORE
     private let bilingual: OxfordDictionary
     private let englishDictionary: OxfordDictionary
     private let thesaurus: OxfordDictionary
+    #endif
     private let wordnet: WordNetDictionary
     private let cedict: CEDICTDictionary
     private let engine: DeepSeekEngine
     private let cache: TranslationCache?
-    private let keyProvider: () throws -> String
+    private let keyProvider: @Sendable () throws -> String
     private var tasks: [Task<Void, Never>] = []
     private var dictionaryTasks: [Task<Void,Never>] = []
     private var dictionaryTicket = UUID()
@@ -66,11 +76,27 @@ import Combine
     private var active = false
     // Injectable delay is used only to verify the real 200ms race without slow system dictionaries.
     private let exampleDelay: UInt64
-    init(term: String,dictionary: LocalDictionary,bilingual: OxfordDictionary,english: OxfordDictionary,thesaurus: OxfordDictionary,wordnet: WordNetDictionary = .unavailable,cedict: CEDICTDictionary = .unavailable,engine: DeepSeekEngine,cache: TranslationCache?,keyProvider: @escaping () throws -> String,exampleDelay: UInt64 = 0) {
+    #if !APP_STORE
+    init(term: String,dictionary: LocalDictionary,bilingual: OxfordDictionary,english: OxfordDictionary,thesaurus: OxfordDictionary,wordnet: WordNetDictionary = .unavailable,cedict: CEDICTDictionary = .unavailable,engine: DeepSeekEngine,cache: TranslationCache?,keyProvider: @escaping @Sendable () throws -> String,exampleDelay: UInt64 = 0) {
         self.term = term; isChinese = TextRouter.route(term) == .oxford; isPhrase = TextRouter.route(term) != .oxford && term.split(separator: " ").count > 1; coreWords = PhraseExamples.coreWords(term)
         self.dictionary = dictionary; self.bilingual = bilingual; self.englishDictionary = english; self.thesaurus = thesaurus; self.wordnet = wordnet; self.cedict = cedict; self.engine = engine; self.cache = cache; self.keyProvider = keyProvider; self.exampleDelay = exampleDelay
     }
-    func start(entered: UInt64? = nil,initialBilingual: OxfordLookup? = nil) {
+    #else
+    init(term: String, dictionary: LocalDictionary, wordnet: WordNetDictionary = .unavailable, cedict: CEDICTDictionary = .unavailable, engine: DeepSeekEngine, cache: TranslationCache?, keyProvider: @escaping @Sendable () throws -> String, exampleDelay: UInt64 = 0) {
+        self.term = term
+        isChinese = TextRouter.route(term) == .oxford
+        isPhrase = !isChinese && term.split(separator: " ").count > 1
+        coreWords = PhraseExamples.coreWords(term)
+        self.dictionary = dictionary
+        self.wordnet = wordnet
+        self.cedict = cedict
+        self.engine = engine
+        self.cache = cache
+        self.keyProvider = keyProvider
+        self.exampleDelay = exampleDelay
+    }
+    #endif
+    func start(entered: UInt64? = nil,initialBilingual: ConfirmedDictionaryEntry? = nil) {
         cancel(); active = true; ticket = UUID(); presentationRevision &+= 1; let current = ticket
         offlineStart = entered ?? Performance.now(); remaining = isChinese ? 2 : isPhrase ? 1 : 4
         cacheChecked = false; requestAllowed = false; requestExamples = []; aiRequestStarted = aiComplete
@@ -109,6 +135,7 @@ import Combine
         })
     }
     /// Reload only system-backed sections. Keep the AI stream, cache and local results intact.
+    #if !APP_STORE
     func refreshDictionaries(initialBilingual: OxfordLookup? = nil) {
         guard active else { return }
         dictionaryTasks.forEach { $0.cancel() }; dictionaryTasks.removeAll()
@@ -191,6 +218,38 @@ import Combine
         }
     }
 
+    #else
+    private func refreshDictionaries(initialBilingual: ConfirmedDictionaryEntry?) {
+        let current = ticket
+        if isPhrase {
+            finishedDictionaryPart("examples")
+            requestAllowed = true
+            return
+        }
+        dictionaryTasks.append(Task {
+            if isChinese {
+                let entries = await cedict.lookup(term)
+                let words = (try? await dictionary.collectedWords(CEDICTPresentation.englishWords(entries))) ?? []
+                guard valid(current) else { return }
+                cedictEntries = entries
+                cedictWords = words
+            } else {
+                let roots = (try? await dictionary.wordForms([term.lowercased()]))?[term.lowercased()] ?? []
+                async let definitions = wordnet.definitions(term, lemmas: roots)
+                async let groups = wordnet.synonyms(term, lemmas: roots)
+                let results = await (definitions, groups)
+                guard valid(current) else { return }
+                english = results.0
+                englishUsesWordNet = !english.isEmpty
+                synonyms = results.1
+                synonymsUseWordNet = !synonyms.isEmpty
+                finishedDictionaryPart("english")
+                finishedDictionaryPart("thesaurus")
+            }
+            finishedDictionaryPart("bilingual")
+        })
+    }
+    #endif
     private func validDictionary(_ current: UUID,_ lookup: UUID) -> Bool { valid(current) && lookup == dictionaryTicket }
     private func finishedDictionaryPart(_ part: String) {
         if pendingDictionaryParts.remove(part) != nil { finishedPart() }
@@ -215,12 +274,14 @@ import Combine
     }
     private func maybeRequest(_ current: UUID) {
         guard valid(current),cacheChecked,requestAllowed,!aiRequestStarted else { return }
-        aiRequestStarted = true; aiComplete = false; aiLoading = true; aiRetry = false; needsKey = false; aiStatus = "正在生成…"; aiText = ""
+        aiRequestStarted = true; aiComplete = false; aiLoading = true; aiRetry = false; needsKey = false; aiStatus = ""; aiText = ""
         // Snapshot examples once. A late offline result cannot change this request or cache identity.
         let messages = isChinese ? ChineseDetailPrompt.messages(term,words: chineseWords.map(\.word)) : DetailPrompt.messages(term,phrase: isPhrase,examples: requestExamples)
         aiTask = Task {
             do {
-                let secret = try keyProvider();try engine.requireService(key: secret)
+                let secret = try await KeyStore.keyForAI(using: keyProvider);try engine.requireService(key: secret)
+                guard valid(current) else { return }
+                aiStatus = "正在生成…"
                 let start = offlineStart; var first = true, full = ""
                 for try await chunk in engine.stream(messages: messages,key: secret,purpose: .lookup) {
                     guard valid(current) else { return }

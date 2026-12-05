@@ -15,12 +15,16 @@ struct WordDetailView<Head: View>: View {
             BrutalRule()
             head
             if !detail.notice.isEmpty { MutedText(detail.notice).padding(Theme.padding) }
+            #if !APP_STORE
             if detail.missingDictionaries.count == 3 && !detail.hasOpenContent { hints(SystemDictionaryKind.allCases) }
+            #endif
             if detail.isChinese {
                 VStack(alignment: .leading,spacing: 0) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(detail.term).resultCopy(detail.term).font(Theme.font(Theme.word,weight: .bold)).detailID("head")
-                        if let raw = detail.oxford { Text(ChineseOxfordFormatter.entry(raw).pinyin).font(Theme.mono(Theme.shortcut)).foregroundStyle(Theme.muted) }
+                        #if !APP_STORE
+                        if BuildCapabilities.systemDictionary, let raw = detail.oxford { Text(ChineseOxfordFormatter.entry(raw).pinyin).font(Theme.mono(Theme.shortcut)).foregroundStyle(Theme.muted) }
+                        #endif
                     }.padding(Theme.padding)
                     BrutalCellRow(count: 3) { index in
                         if index == 0 { Button { model.favoriteCurrent() } label: { Text("☆ 收藏").brutalCellLabel() }.buttonStyle(BrutalButtonStyle()) }
@@ -31,9 +35,13 @@ struct WordDetailView<Head: View>: View {
                     if !detail.chineseWords.isEmpty {
                         section("英文对应词") { ChineseWordRows(entries: detail.chineseWords,identifierPrefix: "query.detail.zh.candidate",open: model.openDetail) }
                     }
-                    if detail.oxfordLookup != nil { section("牛津汉英") { OxfordRecordsView(entries: detail.oxfordPresentation,chinese: true).id(detail.presentationRevision) }.detailContainer("oxford") }
+                    #if !APP_STORE
+                    if BuildCapabilities.systemDictionary, detail.oxfordLookup != nil { section("牛津汉英") { OxfordRecordsView(entries: detail.oxfordPresentation,chinese: true).id(detail.presentationRevision) }.detailContainer("oxford") }
                     else if detail.usesCEDICT { section("汉英释义") { CEDICTView(entries: detail.cedictEntries,collected: detail.cedictWords,identifier: "query.detail.cedict",open: model.openDetail) } }
                     else { hints([.bilingual]) }
+                    #else
+                    if detail.usesCEDICT { section("汉英释义") { CEDICTView(entries: detail.cedictEntries,collected: detail.cedictWords,identifier: "query.detail.cedict",open: model.openDetail) } }
+                    #endif
                 }.detailContainer("zh")
             } else if detail.isPhrase {
                 if !detail.examples.isEmpty {
@@ -41,7 +49,9 @@ struct WordDetailView<Head: View>: View {
                         ForEach(Array(detail.examples.enumerated()),id: \.offset) { _,example in Text(example).resultCopy(example).textSelection(.enabled) }
                     }.detailContainer("examples")
                 }
+                #if !APP_STORE
                 hints([.bilingual])
+                #endif
                 ai
                 if !detail.coreWords.isEmpty {
                     HStack(alignment: .firstTextBaseline,spacing: 4) {
@@ -54,10 +64,12 @@ struct WordDetailView<Head: View>: View {
                     }.padding(Theme.padding).frame(maxWidth: .infinity,alignment: .leading)
                 }
             } else {
-                if detail.oxfordLookup != nil {
+                #if !APP_STORE
+                if BuildCapabilities.systemDictionary, detail.oxfordLookup != nil {
                     section("牛津词典详解") { OxfordRecordsView(entries: detail.oxfordPresentation,chinese: false).id(detail.presentationRevision) }.detailContainer("oxford")
                 }
                 else { hints([.bilingual]) }
+                #endif
                 let forms = (model.result.lemmas + model.result.entries).map(\.formsDescription).filter { !$0.isEmpty }
                 if !forms.isEmpty { section("词形变化") { Text(forms.joined(separator: "\n")).resultCopy(forms.joined(separator: "\n")).textSelection(.enabled) }.detailContainer("forms") }
                 if !detail.phrases.isEmpty {
@@ -70,7 +82,9 @@ struct WordDetailView<Head: View>: View {
                         EnglishDefinitionParts(parts: detail.english,wordnet: detail.englishUsesWordNet)
                     }.detailContainer("english")
                 }
-                else { hints([.english]) }
+                #if !APP_STORE
+                if detail.english.isEmpty { hints([.english]) }
+                #endif
                 if !detail.synonyms.isEmpty {
                     section("同义词") {
                         ForEach(Array(detail.synonyms.enumerated()),id: \.offset) { index,group in
@@ -89,18 +103,24 @@ struct WordDetailView<Head: View>: View {
                         if detail.synonymsUseWordNet { DictionarySource(name: "Open English WordNet",identifier: "query.detail.synonyms.source") }
                     }.detailContainer("synonyms")
                 }
-                else { hints([.thesaurus]) }
+                #if !APP_STORE
+                if detail.synonyms.isEmpty { hints([.thesaurus]) }
+                #endif
                 ai
             }
+            #if !APP_STORE
             if detail.hasOpenContent && !detail.allDictionariesAvailable { OpenDictionaryHint(open: { model.openDictionarySettings?() }).padding(.horizontal,Theme.padding) }
+            #endif
         }.detailContainer("").environment(\.wholeEntryCopy,model.copyText)
             .onAppear { rendered() }
             .onChange(of: detail.offlineRevision) { _,_ in rendered() }
             .onChange(of: detail.aiRevision) { _,_ in rendered() }
     }
+    #if !APP_STORE
     private func hints(_ kinds: [SystemDictionaryKind]) -> some View {
         DictionaryHints(missing: detail.hasOpenContent ? [] : kinds.count == 3 ? kinds : detail.missingDictionaries.count == 3 ? [] : kinds.filter { detail.missingDictionaries.contains($0) },open: { model.openDictionarySettings?() })
     }
+    #endif
     private func rendered() {
         let offlineRevision = detail.offlineRevision,aiRevision = detail.aiRevision
         DispatchQueue.main.async {
@@ -112,6 +132,9 @@ struct WordDetailView<Head: View>: View {
         section(detail.isChinese ? "AI 选词辨析" : detail.isPhrase ? "AI 补充" : "AI 讲解") {
             if !detail.aiText.isEmpty { Text(AttributedString(MarkdownPresentation.render(detail.aiText))).resultCopy(detail.aiText).textSelection(.enabled).lineSpacing(Theme.lineSpacing(Theme.body)).detailID("ai.text") }
             if !detail.aiStatus.isEmpty { MutedText(detail.aiStatus).resultCopy(detail.aiStatus).textSelection(.enabled) }
+            #if APP_STORE
+            ConsentReviewButton(message: detail.aiStatus, onAgreement: detail.explain)
+            #endif
             if detail.needsKey {
                 Button { model.openSettings?() } label: { Text("打开设置").padding(Theme.compact) }.buttonStyle(BrutalButtonStyle(bordered: true))
             }

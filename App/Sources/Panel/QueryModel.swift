@@ -13,8 +13,10 @@ import SwiftUI
     @Published var chineseCandidates: [DictionaryEntry] = []
     @Published var cedictEntries: [CEDICTEntry] = []
     @Published var cedictWords: Set<String> = []
+    #if !APP_STORE
     @Published var dictionaryStates: [SystemDictionaryKind:SystemDictionaryReadiness] = [:]
     let showDictionaryRecommendation: Bool
+    #endif
     private var cedictReady = false
     private var cedictTask: Task<Void,Never>?
     private var reverseReady = false
@@ -51,13 +53,17 @@ import SwiftUI
     private var detailStack: [Snapshot] = []
     private var navigationTicket = UUID()
     private var openingDetail = false
+    #if !APP_STORE
     private let englishDictionary: OxfordDictionary
     private let thesaurus: OxfordDictionary
     private let dictionaryStatus: SystemDictionaryStatus
+    #endif
     private var dictionaryRevision = -1
     private var readinessRevision = -1
     private var presented = false
+    #if !APP_STORE
     private let availability: DictionaryAvailability?
+    #endif
     private let spelling: @MainActor (String) -> [String]
     private let wordnet: WordNetDictionary
     private let cedict: CEDICTDictionary
@@ -67,12 +73,14 @@ import SwiftUI
     var askAI: ((String) -> Void)?
     var libraryChanged: (() -> Void)?
     private let userStore: UserStore?
-    private let keyProvider: () throws -> String
+    private let keyProvider: @Sendable () throws -> String
     private var historyTask: Task<Void, Never>?
     private var historyStarted = Performance.now()
     private var historySubmitted = false
+    #if !APP_STORE
     @Published var missingDictionaries: [SystemDictionaryKind] = []
     var openDictionarySettings: (() -> Void)?
+    #endif
     var openSettings: (() -> Void)?
     private let deepSeek: DeepSeekEngine
     private let cache: TranslationCache?
@@ -87,17 +95,32 @@ import SwiftUI
     var layoutMeasured: (([String:CGRect]) -> Void)?
     #endif
     let dictionary: LocalDictionary
+    #if !APP_STORE
     let oxfordEngine: OxfordDictionary
+    #endif
     let speech = SpeechEngine()
     private var queryTask: Task<Void, Never>?
     private var oxfordTask: Task<Void, Never>?
     private var generation = UUID()
     private var hasQueried = false
-    init(dictionary: LocalDictionary, oxford: OxfordDictionary = OxfordDictionary(), deepSeek: DeepSeekEngine = DeepSeekEngine(), cache: TranslationCache? = nil, userStore: UserStore? = nil, english: OxfordDictionary = OxfordDictionary(identifier: OxfordDictionary.englishIdentifier), thesaurus: OxfordDictionary = OxfordDictionary(identifier: OxfordDictionary.thesaurusIdentifier), dictionaryStatus: SystemDictionaryStatus = .shared, availability: DictionaryAvailability? = nil, wordnet: WordNetDictionary = .unavailable, cedict: CEDICTDictionary = .unavailable, showDictionaryRecommendation: Bool = true, spelling: @escaping @MainActor (String) -> [String] = EnglishSpelling.suggestions, keyProvider: @escaping () throws -> String = { try KeyStore.read() ?? "" }) {
+    #if !APP_STORE
+    init(dictionary: LocalDictionary, oxford: OxfordDictionary = OxfordDictionary(), deepSeek: DeepSeekEngine = DeepSeekEngine(), cache: TranslationCache? = nil, userStore: UserStore? = nil, english: OxfordDictionary = OxfordDictionary(identifier: OxfordDictionary.englishIdentifier), thesaurus: OxfordDictionary = OxfordDictionary(identifier: OxfordDictionary.thesaurusIdentifier), dictionaryStatus: SystemDictionaryStatus = .shared, availability: DictionaryAvailability? = nil, wordnet: WordNetDictionary = .unavailable, cedict: CEDICTDictionary = .unavailable, showDictionaryRecommendation: Bool = true, spelling: @escaping @MainActor (String) -> [String] = EnglishSpelling.suggestions, keyProvider: @escaping @Sendable () throws -> String = { try KeyStore.read() ?? "" }) {
         self.dictionary = dictionary; self.oxfordEngine = oxford; self.deepSeek = deepSeek; self.cache = cache; self.userStore = userStore; self.keyProvider = keyProvider
         self.englishDictionary = english; self.thesaurus = thesaurus
         self.dictionaryStatus = dictionaryStatus; self.availability = availability; self.wordnet = wordnet; self.cedict = cedict; self.showDictionaryRecommendation = showDictionaryRecommendation; self.spelling = spelling
     }
+    #else
+    init(dictionary: LocalDictionary, deepSeek: DeepSeekEngine = DeepSeekEngine(), cache: TranslationCache? = nil, userStore: UserStore? = nil, wordnet: WordNetDictionary = .unavailable, cedict: CEDICTDictionary = .unavailable, spelling: @escaping @MainActor (String) -> [String] = EnglishSpelling.suggestions, keyProvider: @escaping @Sendable () throws -> String = { try KeyStore.read() ?? "" }) {
+        self.dictionary = dictionary
+        self.deepSeek = deepSeek
+        self.cache = cache
+        self.userStore = userStore
+        self.wordnet = wordnet
+        self.cedict = cedict
+        self.spelling = spelling
+        self.keyProvider = keyProvider
+    }
+    #endif
     func beginComposition() {
         guard !isComposing else { return }; isComposing = true
         generation = UUID(); queryTask?.cancel(); oxfordTask?.cancel(); cedictTask?.cancel(); historyTask?.cancel()
@@ -117,13 +140,18 @@ import SwiftUI
     }
     func editOCR(_ value: String) { ocrOriginal = value; text = value; changed() }
     func retranslateOCR() { guard let ocrOriginal else { return }; text = ocrOriginal; changed(automatic: true) }
+    #if !APP_STORE
     var allDictionariesAvailable: Bool { dictionaryStates.count == 3 && dictionaryStates.values.allSatisfy { $0 == .available } }
+    #endif
     func shown() {
         deepSeek.prewarm()
         if wasHidden && (!localReady || TextRouter.route(text) == .oxford) { changed() }
         wasHidden = false; presented = true
+        #if !APP_STORE
         refreshDictionaryAvailability(refreshPreferences: true)
+        #endif
     }
+    #if !APP_STORE
     func dictionaryAvailabilityChanged() {
         guard presented else { return }
         refreshDictionaryAvailability(refreshPreferences: false)
@@ -153,6 +181,7 @@ import SwiftUI
             }
         }
     }
+    #endif
     func changed(automatic: Bool = false) {
         queryRevision &+= 1
         clearDetails()
@@ -163,10 +192,12 @@ import SwiftUI
         queryTask?.cancel(); oxfordTask?.cancel(); cedictTask?.cancel()
         generation = UUID(); let ticket = generation
         let start = Performance.now(), term = TextRouter.normalize(text)
+        #if !APP_STORE
         Task {
             let missing = await currentMissing()
             guard ticket == generation,!Task.isCancelled else { return }; missingDictionaries = missing; dictionaryStates = availability?.states ?? [:]
         }
+        #endif
         result = .empty; translation = ""; candidates = []; wordnetParts = []; spellingSuggestions = []; selectedCandidate = -1
         chineseCandidates = []; reverseReady = false; cedictEntries = []; cedictWords = []; cedictReady = false
         let route = TextRouter.route(term)
@@ -243,9 +274,12 @@ import SwiftUI
         guard localReady else { pendingSubmit = true; return }
         if TextRouter.route(text) == .local && (!result.isEmpty || !wordnetParts.isEmpty) { openResolved(TextRouter.normalize(text),value: result); return }
         if TextRouter.route(text) == .oxford && (!chineseCandidates.isEmpty || !cedictEntries.isEmpty) { openResolved(TextRouter.normalize(text),value: .empty); return }
+        #if !APP_STORE
         if TextRouter.route(text) == .oxford && !autoRequest { confirmChineseMiss(); return }
+        #endif
         if TextRouter.canTranslateMiss(text, result: result, oxford: nil) { translate() }
     }
+    #if !APP_STORE
     /// Only an explicit confirmation may resolve a Chinese word absent from
     /// the brief dictionaries. Typing, refresh and Back never query OCD.
     private func confirmChineseMiss() {
@@ -260,6 +294,7 @@ import SwiftUI
             else { translate() }
         }
     }
+    #endif
     func translate() {
         translationTask?.cancel()
         let ticket = generation, term = TextRouter.normalize(text)
@@ -278,7 +313,7 @@ import SwiftUI
                     pendingCacheMetric = (ticket, start); cacheRevision += 1
                     await saveHistory(); return
                 }
-                let secret = try keyProvider()
+                let secret = try await KeyStore.keyForAI(using: keyProvider)
                 try deepSeek.requireService(key: secret)
                 var full = ""
                 for try await chunk in deepSeek.stream(messages: messages,key: secret,purpose: missingSingle ? .lookup : .translate) {
@@ -407,15 +442,23 @@ import SwiftUI
         readinessRevision = state.readinessRevision
         cedictEntries = state.cedictEntries; cedictWords = state.cedictWords; cedictReady = state.cedictReady
     }
-    private func openResolved(_ term: String,value: DictionaryResult,entered: UInt64 = Performance.now(),previous: Snapshot? = nil,initialBilingual: OxfordLookup? = nil) {
+    private func openResolved(_ term: String,value: DictionaryResult,entered: UInt64 = Performance.now(),previous: Snapshot? = nil,initialBilingual: ConfirmedDictionaryEntry? = nil) {
+        #if !APP_STORE
         let chineseHistory = TextRouter.route(term) == .oxford ? (historyResult() ?? initialBilingual?.firstDefinition) : nil
+        #else
+        let chineseHistory = TextRouter.route(term) == .oxford ? historyResult() : nil
+        #endif
         detailStack.append(previous ?? snapshot()); detail?.cancel()
         historyTask?.cancel(); queryTask?.cancel(); oxfordTask?.cancel(); translationTask?.cancel()
         generation = UUID(); pendingLocalMetric = nil; pendingCacheMetric = nil
         text = term; result = value; candidates = []; chineseCandidates = []; selectedCandidate = -1; status = ""; translation = ""; sourceLabel = ""; savedSnapshot = nil; ocrOriginal = nil
         localReady = true; pendingSubmit = false; historySubmitted = true; isLoading = false; canRetry = false; needsKey = false
+        #if !APP_STORE
         detail = WordDetailModel(term: term,dictionary: dictionary,bilingual: oxfordEngine,english: englishDictionary,thesaurus: thesaurus,wordnet: wordnet,cedict: cedict,engine: deepSeek,cache: cache,keyProvider: keyProvider)
         detail?.dictionaryStates = dictionaryStates
+        #else
+        detail = WordDetailModel(term: term, dictionary: dictionary, wordnet: wordnet, cedict: cedict, engine: deepSeek, cache: cache, keyProvider: keyProvider)
+        #endif
         detail?.start(entered: entered,initialBilingual: initialBilingual)
         // Capture the confirmed term now: a fast Back must not record the restored input instead.
         if let userStore,let saved = chineseHistory ?? historyResult() {
@@ -433,7 +476,11 @@ import SwiftUI
     var copyText: String {
         let term = detail?.term ?? TextRouter.normalize(text)
         if TextRouter.route(term) == .oxford {
+            #if !APP_STORE
             return EntryCopyFormatter.chinese(term,words: detail?.chineseWords ?? chineseCandidates,oxford: detail?.oxford,cedict: detail?.cedictEntries ?? cedictEntries)
+            #else
+            return EntryCopyFormatter.chinese(term, words: detail?.chineseWords ?? chineseCandidates, oxford: nil, cedict: detail?.cedictEntries ?? cedictEntries)
+            #endif
         }
         if TextRouter.route(term) == .translation { return [ocrOriginal ?? term,translation].filter { !$0.isEmpty }.joined(separator: "\n") }
         let entries = result.lemmas+result.entries

@@ -1,5 +1,6 @@
 import XCTest
 
+#if !APP_STORE
 final class ChineseOxfordTests: XCTestCase {
     func samples() throws -> [String:String] {
         let url = LocalTests.appRoot.appendingPathComponent("Tests/Fixtures/SyntheticDictionaryChinese.json")
@@ -26,6 +27,7 @@ final class ChineseOxfordTests: XCTestCase {
     }
 }
 
+#endif
 @MainActor final class ChineseQueryTests: XCTestCase {
     let helper = DetailTests()
     func testChinesePanelEnterEnglishLinkAndBackRestoreBothPages() async throws {
@@ -41,6 +43,7 @@ final class ChineseOxfordTests: XCTestCase {
         model.openDetail("omit"); try await helper.waitFor { model.detail?.term == "omit" }
         XCTAssertTrue(model.back()); XCTAssertEqual(model.text,"省略"); model.hide()
     }
+    #if !APP_STORE
     func testReverseOnlyAndOxfordOnlyCanEnterAndBothMissingTranslate() async throws {
         let network = DetailTransport(),disabled = OxfordDictionary(disabled: true)
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: disabled,deepSeek: DeepSeekEngine(transport: network),keyProvider: { "test-placeholder" })
@@ -52,6 +55,7 @@ final class ChineseOxfordTests: XCTestCase {
         model.text = "龘龘龘乙"; model.changed(); model.confirm()
         try await helper.waitFor { !model.translation.isEmpty && !model.isLoading }; XCTAssertNil(model.detail); model.hide()
     }
+    #endif
     func testChangedInputRejectsOldChineseResultsAndHidingRestoresRoot() async throws {
         let model = try helper.query(); model.text = "省略"; model.changed(); model.text = "苹果"; model.changed()
         try await helper.waitFor { model.chineseCandidates.first?.word == "apple" }

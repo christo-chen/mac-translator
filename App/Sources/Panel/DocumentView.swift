@@ -24,6 +24,9 @@ struct DocumentView: View {
                 else { control("导出 Markdown","document.export",export).disabled(model.document == nil) }
             }
             if model.reading { Text(model.readProgress).font(Theme.mono(Theme.caption)).accessibilityIdentifier("document.reading") }
+            #if APP_STORE
+            ConsentReviewButton(message: model.notice, onAgreement: model.start)
+            #endif
             if !model.notice.isEmpty { Text(model.notice).font(Theme.font(Theme.caption)).foregroundStyle(Theme.muted).accessibilityIdentifier("document.notice") }
             if let doc = model.document {
                 ScrollView {
@@ -39,6 +42,9 @@ struct DocumentView: View {
                                             .lineSpacing(Theme.lineSpacing(Theme.body))
                                             .foregroundStyle(p.translation == nil && !p.verbatim ? Theme.muted : Theme.ink).textSelection(.enabled)
                                             .accessibilityIdentifier("document.translation.\(index)")
+                                        #if APP_STORE
+                                        ConsentReviewButton(message: p.error ?? "") { model.retry(p.id) }
+                                        #endif
                                         if p.error != nil {
                                             control("重试","document.retry.\(index)") { model.retry(p.id) }
                                                 .overlay { Rectangle().strokeBorder(Theme.ink,lineWidth: Theme.border).allowsHitTesting(false) }

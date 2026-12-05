@@ -1,10 +1,12 @@
 import SwiftUI
 
+#if !APP_STORE
 enum DictionaryRecommendationPolicy {
     static func shouldShow(kind: QueryPanelKind,allowed: Bool,states: [SystemDictionaryKind:SystemDictionaryReadiness],handled: Bool,empty: Bool = true) -> Bool {
         empty && kind == .menu && allowed && !handled && states.count == 3 && states.values.contains { $0 != .available }
     }
 }
+#endif
 
 struct DictionarySource: View {
     let name: String
@@ -42,6 +44,7 @@ struct DictionaryCreditsView: View {
         }
     }
 }
+#if !APP_STORE
 struct OpenDictionaryHint: View {
     let open: () -> Void
     var body: some View {
@@ -49,6 +52,7 @@ struct OpenDictionaryHint: View {
             .buttonStyle(BrutalButtonStyle()).accessibilityIdentifier("query.oxfordHint")
     }
 }
+#endif
 struct CEDICTView: View {
     let entries: [CEDICTEntry]
     let collected: Set<String>
@@ -81,6 +85,7 @@ struct CEDICTView: View {
     }
 }
 
+#if !APP_STORE
 @MainActor enum DictionaryRecommendationAction {
     case enable,dismiss
     func perform(preferences: PanelPreferences,open: () -> Void) {
@@ -102,6 +107,7 @@ struct DictionaryRecommendation: View {
             .accessibilityElement(children: .contain).accessibilityIdentifier("dictionary.recommendation")
     }
 }
+#endif
 
 
 enum EnglishPartOfSpeech {

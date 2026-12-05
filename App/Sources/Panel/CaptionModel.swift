@@ -59,7 +59,7 @@ enum CaptionServiceError: LocalizedError, Equatable {
         case .translationDownload: return "需要安装翻译语言包，请点击下载翻译语言包"
         case .microphonePermission: return "未获得麦克风权限，请在系统设置中允许麦克风访问"
         case .speechPermission: return "未获得语音识别权限，请在系统设置中允许语音识别"
-        case .capturePermission: return "未获得屏幕与系统音频录制权限，请在系统设置中允许"
+        case .capturePermission: return BuildCapabilities.appStore ? "电脑声音不可用。请在系统设置中允许屏幕与系统音频录制，或选择麦克风。" : "未获得屏幕与系统音频录制权限，请在系统设置中允许"
         case .unsupported: return "当前设备或语言不支持设备端语音识别"
         }
     }
@@ -404,6 +404,9 @@ enum CaptionServiceError: LocalizedError, Equatable {
                 }
             } catch {
                 guard active,ticket == generation,refinementBatch?.token == token,!Task.isCancelled else { return }
+                #if APP_STORE
+                if error is AIConsentRequired { notice = error.localizedDescription }
+                #endif
                 let quota = error as? AIProxyFailure
                 if let quota { notice = quota.localizedDescription }
                 for target in targets { if let i = lines.firstIndex(where: { $0.id == target.id }),!lines[i].refinementFinished { freezeRefinement(i,failed: quota == nil) } }

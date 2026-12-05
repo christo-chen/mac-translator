@@ -59,6 +59,7 @@ final class SelectionPolicyTests: XCTestCase {
         XCTAssertEqual(SelectionPolicy.copiedText(beforeChange: 1,afterChange: 2,text: "new selection"),"new selection")
     }
 }
+#if !APP_STORE
 @MainActor private final class FakeSelectionClipboard: SelectionClipboard {
     var changeCount = 10
     var string: String? = "original"
@@ -94,3 +95,4 @@ final class SelectionPolicyTests: XCTestCase {
         XCTAssertNil(value); XCTAssertEqual(clipboard.value,original)
     }
 }
+#endif

@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import CoreText
 
+#if !APP_STORE
 actor UITestUpdateFetcher: UpdateFetching {
     private var count = 0
     func latest() async throws -> AppRelease? {
@@ -13,6 +14,8 @@ actor UITestUpdateFetcher: UpdateFetching {
     }
 }
 enum UITestDictionaryFixtures {
+    static let phraseOutput = UITestAIReplies.phraseOutput
+    static let chineseOutput = UITestAIReplies.chineseOutput
     // Authored examples in the system text format, never copied dictionary exports.
     static let bilingual = [
         "commit": "commit | BrE kəˈmɪt, AmE kəˈmɪt | A. transitive verb ① (fictional act) 做 ▸ the toy captain refused to commit a crime in the story 玩具船长拒绝在故事中犯罪 ② (model project) 投入 ▸ we commit a paper boat to the model fleet 我们把纸船加入模型船队",
@@ -22,11 +25,16 @@ enum UITestDictionaryFixtures {
     ]
     static let english = ["commit": "commit | kəˈmɪt | verb 1 begin a fictional model project: they commit to building the paper tower. 2 place a craft item in a collection: we commit the toy boat to the display."]
     static let thesaurus = ["commit": "commit verb 1 the craft team committed to the paper tower. carry out, undertake, finish, do, perform, complete. 2 the maker committed a boat to the display. entrust, give, hand over, assign, delegate, transfer."]
+
+}
+
+#endif
+/// Small synthetic resources only. Never copies bundled corpus entries or user data.
+enum UITestAIReplies {
     static let chineseOutput = "omit：省去内容，常用于正式表达。\nYou may omit this paragraph.\n你可以省略这一段。\nleave out：口语中常用。\nLeave out the details.\n省略细节。\nellipsis：指文字的省略现象。\nEllipsis avoids repetition.\n省略可避免重复。"
     static let phraseOutput = "用于描述实施犯罪，语气正式。\nHe committed a crime last year.\n他去年犯了罪。\nThey refused to commit a crime.\n他们拒绝犯罪。"
 }
 
-/// Small synthetic resources only. Never copies bundled corpus entries or user data.
 enum UITestOpenDictionaries {
     static func make(root: URL) throws -> (WordNetDictionary,CEDICTDictionary) {
         let wn = root.appendingPathComponent("open-wordnet.sqlite"),cc = root.appendingPathComponent("open-cedict.sqlite")
@@ -66,17 +74,15 @@ final class UITestEnvironment: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [String] = []
     init(root: URL, scenario: String = "success", testCase: String = "unknown", appearance: String = "light") throws {
-        // Allowed parents: this app's own temporary directory, or the temporary directory of the
-        // sandboxed XCUITest runner (its FileManager.temporaryDirectory lives in its container).
-        // Nothing else is accepted, so test mode can never write into the user's real data folders.
+        let resolved = root.resolvingSymlinksInPath().standardizedFileURL
+        let parent = resolved.deletingLastPathComponent()
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL
         let runnerTemporary = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Containers/com.cwz.mac-translator.uitests.xctrunner/Data/tmp",isDirectory: true)
             .resolvingSymlinksInPath().standardizedFileURL
         let shotsTemporary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Containers/com.cwz.mac-translator.realshots.xctrunner/Data/tmp",isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
-        let resolved = root.resolvingSymlinksInPath().standardizedFileURL
-        let parent = resolved.deletingLastPathComponent()
-        guard parent == temporary || parent == runnerTemporary || parent == shotsTemporary,
+        let validDirectory = parent == temporary || parent == runnerTemporary || parent == shotsTemporary
+        guard validDirectory,
               resolved.lastPathComponent.hasPrefix("MacTranslatorUITest-"),
               !resolved.lastPathComponent.dropFirst("MacTranslatorUITest-".count).isEmpty else { throw AppFailure("UI 测试目录必须是系统临时目录内独立的 MacTranslatorUITest-* 文件夹") }
         self.root = resolved; self.scenario = scenario; self.testCase = testCase; self.appearance = appearance
@@ -164,7 +170,7 @@ final class UITestTransport: NetworkTransport, @unchecked Sendable {
                     continuation.yield(.response(200,"text/event-stream"))
                     let detail = messages.first?["content"]?.contains("offlineExamples") == true
                     let chinese = messages.first?["content"]?.contains("offlineWords") == true
-                    let pieces = chinese ? [UITestDictionaryFixtures.chineseOutput] : detail ? [UITestDictionaryFixtures.phraseOutput] : ["测试译文第一段，","第二段，","翻译完成。"]
+                    let pieces = chinese ? [UITestAIReplies.chineseOutput] : detail ? [UITestAIReplies.phraseOutput] : ["测试译文第一段，","第二段，","翻译完成。"]
                     for (index,text) in pieces.enumerated() {
                         try await Task.sleep(nanoseconds: slow && index > 0 ? 5_000_000_000 : (environment.scenario == "streaming" && index > 0 ? 2_000_000_000 : 500_000_000))
                         try Task.checkCancellation()
@@ -211,6 +217,14 @@ struct UITestControlsView: View {
             Button("打开菜单面板（后备入口）",action: openPanel).accessibilityIdentifier("test.openMenu")
             Button("注入文字图片并运行 Vision",action: screenshot).accessibilityIdentifier("test.screenshot")
             Button("导出性能 JSON",action: performance).accessibilityIdentifier("test.exportPerformance")
+            #if APP_STORE
+            Button("用服务翻译测试选文") {
+                let board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                board.setString("commit", forType: .string)
+                (NSApp.servicesProvider as? TranslationService)?.translateSelection(board, userData: nil, error: nil)
+            }.accessibilityIdentifier("test.selectionService")
+            #endif
             Button("面板外部点击区域") {}.accessibilityIdentifier("test.outside")
         }.font(Theme.font(Theme.control)).foregroundStyle(Theme.ink).buttonStyle(BrutalButtonStyle(bordered: true)).padding(Theme.padding).background(Theme.paper).frame(width: 340)
     }

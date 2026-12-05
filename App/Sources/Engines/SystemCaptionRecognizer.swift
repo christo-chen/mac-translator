@@ -49,7 +49,13 @@ private final class CaptionAudioInput: NSObject, SCStreamOutput, SCStreamDelegat
         if let engine { engine.stop(); engine.inputNode.removeTap(onBus: 0); self.engine = nil }
         let previous = stream; stream = nil; try? await previous?.stopCapture()
     }
-    func stream(_ stream: SCStream,didStopWithError error: Error) { failure(error) }
+    func stream(_ stream: SCStream,didStopWithError error: Error) {
+        #if APP_STORE
+        failure(AppFailure("电脑声音采集中断。请检查屏幕与系统音频录制权限，或选择麦克风。"))
+        #else
+        failure(error)
+        #endif
+    }
     func stream(_ stream: SCStream,didOutputSampleBuffer sampleBuffer: CMSampleBuffer,of type: SCStreamOutputType) {
         guard type == .audio,CMSampleBufferDataIsReady(sampleBuffer),let description = sampleBuffer.formatDescription else { return }
         guard let format = CaptionPCM.format(description) else { return }
@@ -156,7 +162,16 @@ private final class LegacyCaptionFeed: @unchecked Sendable {
             audio = CaptionAudioInput(deliver: { buffer in feed.append(buffer) },failure: { error in Task { @MainActor in failure(error) } })
         }
         do {
-            try await audio?.start(source); try Task.checkCancellation()
+            #if APP_STORE
+            do { try await audio?.start(source) }
+            catch where source == .computer && !(error is CancellationError) {
+                if error as? CaptionServiceError == .capturePermission { throw error }
+                throw AppFailure("电脑声音不可用。请检查屏幕与系统音频录制权限，或选择麦克风。")
+            }
+            #else
+            try await audio?.start(source)
+            #endif
+            try Task.checkCancellation()
             guard current == ticket else { throw CancellationError() }
         } catch { await stop(); throw error }
     }

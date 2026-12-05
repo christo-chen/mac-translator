@@ -30,6 +30,9 @@ struct TextTranslationView: View {
                         #endif
                 }
             }.font(Theme.font(Theme.control,weight: .bold))
+            #if APP_STORE
+            ConsentReviewButton(message: model.notice, onAgreement: model.translate)
+            #endif
             if !model.notice.isEmpty { MutedText(model.notice) }
             if model.needsKey { Button { model.openSettings?() } label: { Text("打开设置").padding(Theme.compact) }.buttonStyle(BrutalButtonStyle(bordered: true)) }
             ScrollView {

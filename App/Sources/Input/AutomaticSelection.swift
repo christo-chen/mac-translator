@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AppKit
 import ApplicationServices
 import Combine
@@ -156,3 +157,4 @@ private final class SelectionIconButton: NSButton {
         }
     }
 }
+#endif

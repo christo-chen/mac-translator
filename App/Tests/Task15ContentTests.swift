@@ -1,6 +1,7 @@
 import XCTest
 
 @MainActor final class Task15ContentTests: XCTestCase {
+    #if !APP_STORE
     func testAppleOxfordAccessibilityTextMatchesDisplayedFixtureAndExampleLimit() throws {
         let raw = try XCTUnwrap(UITestDictionaryFixtures.bilingual["苹果"])
         let entry = ChineseOxfordFormatter.entry(raw)
@@ -8,6 +9,7 @@ import XCTest
         let limited = ChineseOxfordFormatter.entry("苹果 píngguǒ noun apple ▸ first ▸ second",exampleLimit: 1).accessibilityText
         XCTAssertTrue(limited.contains("▸ first"));XCTAssertTrue(limited.contains("另有 1 条例句"));XCTAssertFalse(limited.contains("second"))
     }
+    #endif
     func testMarkdownPlainTextRecognizesRequestedSyntaxAndPreservesLiteralContent() {
         let source = "# Heading\n**bold** and *italic* and __strong__ and _emphasis_\n- `a*b`\n+ item\n1. numbered\nC# snake_case_value a*b \\*literal\\* **unfinished"
         XCTAssertEqual(MarkdownPlainText.clean(source),"Heading\nbold and italic and strong and emphasis\na*b\nitem\nnumbered\nC# snake_case_value a*b *literal* **unfinished")

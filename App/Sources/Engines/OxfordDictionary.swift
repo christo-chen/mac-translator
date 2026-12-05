@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 import CoreServices
 import Darwin
@@ -168,3 +169,4 @@ enum OxfordHeadword {
         return allowed.contains(normalized) ? raw : nil
     }
 }
+#endif

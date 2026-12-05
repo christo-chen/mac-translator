@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 
+#if !APP_STORE
 private final class MutableDictionaryState: @unchecked Sendable {
     private let lock = NSLock()
     private var identifiers = SystemDictionaryKind.allCases.map(\.identifier)
@@ -147,6 +148,7 @@ private struct Task12PanelStore: PanelPreferenceStore {
     }
 }
 
+#endif
 @MainActor final class Task12PresentationTests: XCTestCase {
     private func meaning(_ matched: String?,_ first: String) -> String {
         DictionaryPresentation.reverseMeaning(DictionaryEntry(word: "fixture",phonetic: "",definition: "",translation: first,tags: "",exchange: "",matchedMeaning: matched))

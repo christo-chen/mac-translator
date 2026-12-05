@@ -45,7 +45,11 @@ enum AIProxyDeviceID {
         #if DEBUG
         if KeyStore.isRunningUnitTests { throw AppFailure("单元测试必须注入设备标识存储") }
         #endif
-        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.cwz.mac-translator.free-ai",kSecAttrAccount as String:"device-id"]
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: KeychainService.proxyDeviceID.rawValue,
+            kSecAttrAccount as String: "device-id"
+        ]
         func read() throws -> String? {
             var request = query;request[kSecReturnData as String] = true;request[kSecMatchLimit as String] = kSecMatchLimitOne
             var result: CFTypeRef?
@@ -85,19 +89,27 @@ final class AIProxyClient: @unchecked Sendable {
         var calendar = Calendar(identifier: .gregorian);calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         lock.lock();captionBlockedUntil = calendar.date(byAdding: .day,value: 1,to: calendar.startOfDay(for: clock()));lock.unlock()
     }
-    private func request(_ path: String,body: [String:Any]? = nil) throws -> URLRequest {
-        let id = try deviceID();guard UUID(uuidString: id) != nil else { throw AIProxyFailure.badRequest }
+    private func request(_ path: String,body: [String:Any]? = nil) async throws -> URLRequest {
+        #if APP_STORE
+        let id = try await AIConsent.shared.withKeychainAccess(deviceID)
+        #else
+        let id = try deviceID()
+        #endif
+        guard UUID(uuidString: id) != nil else { throw AIProxyFailure.badRequest }
         var request = URLRequest(url: baseURL.appendingPathComponent(path));request.httpMethod = body == nil ? "GET" : "POST";request.timeoutInterval = 10
         request.setValue(id,forHTTPHeaderField: "X-Device-ID");request.setValue("application/json",forHTTPHeaderField: "Content-Type")
+        #if APP_STORE
+        request.setValue(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, forHTTPHeaderField: "X-App-Version")
+        #endif
         if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
         return request
     }
-    func chat(messages: [ChatMessage],purpose: AIPurpose,context: AIRequestContext) throws -> URLRequest {
+    func chat(messages: [ChatMessage],purpose: AIPurpose,context: AIRequestContext) async throws -> URLRequest {
         if purpose == .caption && !captionAvailable { throw AIProxyFailure.captionQuota }
         var body: [String:Any] = ["purpose":purpose.rawValue,"messages":messages.map { ["role":$0.role,"content":$0.content] }]
         if purpose == .caption { body["caption_segments"] = context.captionSegments.map { ["id":$0.id,"seconds":$0.seconds] as [String:Any] } }
         if let token = context.documentToken { body["document_token"] = token }
-        var result = try request("v1/chat",body: body);result.setValue("text/event-stream",forHTTPHeaderField: "Accept");result.timeoutInterval = 120
+        var result = try await request("v1/chat",body: body);result.setValue("text/event-stream",forHTTPHeaderField: "Accept");result.timeoutInterval = 120
         return result
     }
     private struct HTTPResult: Sendable { let status: Int;let data: Data }

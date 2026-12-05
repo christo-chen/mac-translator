@@ -21,3 +21,7 @@ SWIFT_MODULE_CACHE_PATH = $(PROJECT_DIR)/build/ModuleCache
 #include? "Local.xcconfig"
 
 ALWAYS_SEARCH_USER_PATHS = NO
+
+// May be changed before registering the identifier in App Store Connect.
+APPSTORE_BUNDLE_ID = com.cwz.mac-translator.appstore
+PRIVACY_POLICY_URL = https:/$()/github.com/christo-chen/mac-translator/blob/main/PRIVACY.md

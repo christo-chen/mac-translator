@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AppKit
 import ApplicationServices
 
@@ -86,3 +87,4 @@ enum SelectionAccessibility {
         return unsafeBitCast(value,to: AXUIElement.self)
     }
 }
+#endif

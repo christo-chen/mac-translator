@@ -46,6 +46,7 @@ import AppKit
         absent.nativeCompleted(nil); absent.openCompleted("fallback")
         XCTAssertEqual(displayed,"fallback"); XCTAssertEqual(completions,2)
     }
+    #if !APP_STORE
     func testEnglishAndChineseModelsChooseOxfordOrOpenIndependently() async throws {
         let (wordnet,cedict,_) = try resources(),dictionary = try LocalTests().dictionary(),helper = DetailTests()
         for native in [false,true] {
@@ -62,11 +63,16 @@ import AppKit
             chinese.cancel()
         }
     }
+    #endif
     func testCcedictQueryCanOpenDetailAndBackWithoutChangingReverseRanking() async throws {
         let (wordnet,cedict,root) = try resources(),helper = DetailTests()
         let db = try SQLiteDatabase(path: root.appendingPathComponent("open-cedict.sqlite").path)
         try db.exec("INSERT INTO entries VALUES ('合成甲乙','合成甲乙','he2 cheng2 jia3 yi3','[\"synthetic entry\"]')")
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(disabled: true),deepSeek: DeepSeekEngine(transport: MockNetwork(MockNetwork.good)),wordnet: wordnet,cedict: cedict,keyProvider: { "" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(),deepSeek: DeepSeekEngine(transport: MockNetwork(MockNetwork.good)),wordnet: wordnet,cedict: cedict,keyProvider: { "" })
+        #endif
         model.text = "合成甲乙"; model.changed()
         try await helper.waitFor { !model.cedictEntries.isEmpty }
         XCTAssertTrue(model.chineseCandidates.isEmpty); model.confirm()
@@ -91,6 +97,7 @@ import AppKit
     }
 }
 
+#if !APP_STORE
 private final class ResourceReadyFlag: @unchecked Sendable {
     private let lock = NSLock(); private var ready = false
     func set(_ value: Bool) { lock.lock(); ready = value; lock.unlock() }
@@ -186,3 +193,4 @@ private final class ResourceReadyFlag: @unchecked Sendable {
         let count = await bilingual.loadCount; XCTAssertEqual(count,1)
     }
 }
+#endif

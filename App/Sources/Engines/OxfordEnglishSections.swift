@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Display-only boundaries in OCD plain text. The original record is never changed.
@@ -117,3 +118,4 @@ enum OxfordEnglishSections {
         return output
     }
 }
+#endif

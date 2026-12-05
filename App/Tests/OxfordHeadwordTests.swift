@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 
 final class OxfordHeadwordTests: XCTestCase {
@@ -24,3 +25,4 @@ final class OxfordHeadwordTests: XCTestCase {
         XCTAssertEqual(match,raw); XCTAssertNil(wrong); XCTAssertEqual(chinese,"苹果 apple")
     }
 }
+#endif

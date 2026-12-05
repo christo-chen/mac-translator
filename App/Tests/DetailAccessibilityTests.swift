@@ -16,6 +16,7 @@ import ApplicationServices
         guard depth < 50,let element = object as? NSAccessibilityProtocol else { return nil }
         return Node(identifier: element.accessibilityIdentifier() ?? "",role: element.accessibilityRole(),label: element.accessibilityLabel() ?? "",value: element.accessibilityValue() as? String ?? "",children: (element.accessibilityChildren() ?? []).compactMap { tree($0,depth: depth+1) })
     }
+    #if !APP_STORE
     func testOffscreenDetailContainersPreserveLeafIdentifiersAndAIText() async throws {
         let helper = DetailTests(),model = try helper.query()
         _ = NSApplication.shared
@@ -60,6 +61,7 @@ import ApplicationServices
         XCTAssertEqual(phraseNodes.filter { $0.identifier == "query.detail.ai" }.count,1)
         XCTAssertNotNil(phraseNodes.first { $0.identifier == "query.detail.core.commit" })
     }
+    #endif
     func testContainerModifiersCannotUseInheritedLeafIdentifiers() throws {
         // Source guard complements the runtime test when the host cannot expose an AX subtree.
         // This catches the exact TASK7 regression, but is not evidence of OS AX behavior.

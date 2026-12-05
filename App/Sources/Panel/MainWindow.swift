@@ -178,6 +178,9 @@ struct ChatView: View {
             }
             if !model.errorMessage.isEmpty {
                 HStack {
+                    #if APP_STORE
+                    ConsentReviewButton(message: model.errorMessage, onAgreement: model.continueAfterConsent)
+                    #endif
                     MutedText(model.errorMessage); Spacer()
                     Button { model.openSettings?() } label: { Text("打开设置").padding(Theme.compact) }.buttonStyle(BrutalButtonStyle(bordered: true))
                 }

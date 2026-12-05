@@ -40,15 +40,37 @@ shots_sources = add('shots-sources', '{isa = PBXSourcesBuildPhase; buildActionMa
 rbuild = add('res-build', '{isa = PBXBuildFile; fileRef = '+resource+';}')
 ibuild = add('icon-build', '{isa = PBXBuildFile; fileRef = '+icon+';}')
 open_resources = [add('resource:'+name, '{isa = PBXBuildFile; fileRef = '+value+';}') for name,value in [('wordnet',wordnet),('cedict',cedict),('licenses',licenses)]]
+store_resource_paths = ['Resources/PrivacyInfo.xcprivacy', 'Resources/en.lproj', 'Resources/zh-Hans.lproj']
+for p in store_resource_paths:
+    files[p] = ref(p, 'folder' if p.endswith('.lproj') else 'text.xml')
+store_copy_script = """if [ "$CONFIGURATION" = AppStore ]; then
+    resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+    mkdir -p "$resources/en.lproj" "$resources/zh-Hans.lproj"
+    cp "$SRCROOT/Resources/PrivacyInfo.xcprivacy" "$resources/"
+    for language in en zh-Hans; do
+        cp "$SRCROOT/Resources/$language.lproj/ServicesMenu.strings" "$resources/$language.lproj/"
+    done
+fi"""
+store_copy = add('store-resources', '{isa = PBXShellScriptBuildPhase; name = "App Store resources"; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); shellPath = /bin/sh; shellScript = '+quote("set -e\n"+store_copy_script)+'; runOnlyForDeploymentPostprocessing = 0;}')
 resources = add('resources', '{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = '+arr([rbuild,ibuild]+open_resources)+'; runOnlyForDeploymentPostprocessing = 0;}')
 prepare = add('prepare','{isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/../LICENSE", "$(SRCROOT)/../THIRD_PARTY_NOTICES.md","$(SRCROOT)/scripts/prepare.sh", "$(SRCROOT)/Tools/OpenDictionaryBuild.py", "$(SRCROOT)/Sources/Engines/ChineseReverseIndex.swift",); outputPaths = ("$(SRCROOT)/Resources/Licenses/APP-MIT.txt", "$(SRCROOT)/Resources/Licenses/THIRD_PARTY_NOTICES.md","$(SRCROOT)/Resources/ecdict.sqlite", "$(SRCROOT)/Resources/wordnet.sqlite", "$(SRCROOT)/Resources/cedict.sqlite", "$(SRCROOT)/Resources/Licenses/build-info.json", "$(SRCROOT)/Resources/AppIcon.icns",); shellPath = /bin/bash; shellScript = "bash \\\"$SRCROOT/scripts/prepare.sh\\\""; runOnlyForDeploymentPostprocessing = 0;}')
 products = add('products', '{isa = PBXGroup; children = '+arr([app_product,test_product,ui_product,shots_product])+'; name = Products; sourceTree = "<group>";}')
 group = add('root-group', '{isa = PBXGroup; children = '+arr(list(files.values())+[resource,wordnet,cedict,licenses,icon,config,products])+'; sourceTree = "<group>";}')
 def configlist(name, extra):
     cs=[]
-    for mode in ['Debug','Release']:
+    for mode in (['Debug','Release'] if name == 'shots' else ['Debug','Release','AppStore']):
         settings={'SWIFT_OPTIMIZATION_LEVEL':'-Onone' if mode=='Debug' else '-O', 'DEBUG_INFORMATION_FORMAT':'dwarf', 'ONLY_ACTIVE_ARCH':'YES', 'SDKROOT':'macosx', 'ENABLE_USER_SCRIPT_SANDBOXING':'NO', **extra}
         if mode=='Debug': settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS']='DEBUG'
+        if mode == 'AppStore':
+            settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = 'APP_STORE DEBUG APPSTORE_UNIT_TESTS' if name == 'test' else 'APP_STORE DEBUG' if name == 'ui' else 'APP_STORE $(APPSTORE_TEST_FLAGS)'
+            if name == 'app':
+                settings.update(PRODUCT_NAME='MacTranslatorAppStore', PRODUCT_BUNDLE_IDENTIFIER='$(APPSTORE_BUNDLE_ID)',
+                                INFOPLIST_FILE='Config/Info-AppStore.plist', CODE_SIGN_ENTITLEMENTS='$(APPSTORE_APP_ENTITLEMENTS)',
+                                APPSTORE_APP_ENTITLEMENTS='Config/AppStore.entitlements',
+                                APPSTORE_APP_SANDBOX='YES', ENABLE_APP_SANDBOX='$(APPSTORE_APP_SANDBOX)',
+                                CODE_SIGN_IDENTITY='-', DEVELOPMENT_TEAM='', UPDATE_REPOSITORY='',
+                                OTHER_SWIFT_FLAGS='$(inherited) -debug-prefix-map "$(PROJECT_DIR)=/src/MacTranslator" -file-prefix-map "$(PROJECT_DIR)=/src/MacTranslator"',
+                                STRIP_INSTALLED_PRODUCT='YES', DEPLOYMENT_POSTPROCESSING='YES', STRIP_STYLE='all')
         cs.append(add(name+mode,'{isa = XCBuildConfiguration; baseConfigurationReference = '+config+'; buildSettings = {'+' '.join(k+' = '+quote(v)+';' for k,v in settings.items())+'}; name = '+mode+';}'))
     return add(name+'-configs','{isa = XCConfigurationList; buildConfigurations = '+arr(cs)+'; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;}')
 app_configs=configlist('app', {'PRODUCT_NAME':'MacTranslator','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator','INFOPLIST_FILE':'Config/Info.plist','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks'})
@@ -56,7 +78,7 @@ test_configs=configlist('test', {'PRODUCT_NAME':'MacTranslatorTests','PRODUCT_BU
 ui_configs=configlist('ui', {'PRODUCT_NAME':'MacTranslatorUITests','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator.uitests','GENERATE_INFOPLIST_FILE':'YES','TEST_TARGET_NAME':'MacTranslator','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks'})
 shots_configs=configlist('shots', {'PRODUCT_NAME':'MacTranslatorRealShots','PRODUCT_BUNDLE_IDENTIFIER':'com.cwz.mac-translator.realshots','GENERATE_INFOPLIST_FILE':'YES','TEST_TARGET_NAME':'MacTranslator','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks'})
 project_configs=configlist('project', {})
-app_target=add('app-target','{isa = PBXNativeTarget; buildConfigurationList = '+app_configs+'; buildPhases = '+arr([prepare,app_sources,resources])+'; buildRules = (); dependencies = (); name = MacTranslator; productName = MacTranslator; productReference = '+app_product+'; productType = "com.apple.product-type.application";}')
+app_target=add('app-target','{isa = PBXNativeTarget; buildConfigurationList = '+app_configs+'; buildPhases = '+arr([prepare,app_sources,resources,store_copy])+'; buildRules = (); dependencies = (); name = MacTranslator; productName = MacTranslator; productReference = '+app_product+'; productType = "com.apple.product-type.application";}')
 test_target=add('test-target','{isa = PBXNativeTarget; buildConfigurationList = '+test_configs+'; buildPhases = '+arr([test_sources])+'; buildRules = (); dependencies = (); name = MacTranslatorTests; productName = MacTranslatorTests; productReference = '+test_product+'; productType = "com.apple.product-type.bundle.unit-test";}')
 proxy=add('ui-app-proxy','{isa = PBXContainerItemProxy; containerPortal = '+uid('project')+'; proxyType = 1; remoteGlobalIDString = '+app_target+'; remoteInfo = MacTranslator;}')
 dependency=add('ui-app-dependency','{isa = PBXTargetDependency; target = '+app_target+'; targetProxy = '+proxy+';}')

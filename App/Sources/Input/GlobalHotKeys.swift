@@ -7,7 +7,7 @@ enum Shortcut {
     static let screenshot: UInt32 = UInt32(kVK_ANSI_S)
     static let liveCaption: UInt32 = UInt32(kVK_ANSI_T)
     static let modifiers = UInt32(optionKey)
-    static let labels = "查询面板 Option+Z · 划词 Option+X · 截图 Option+S · 同传 Option+T · 发音 Command+Shift+P"
+    static let labels = BuildCapabilities.shortcutSelection ? "查询面板 Option+Z · 划词 Option+X · 截图 Option+S · 同传 Option+T · 发音 Command+Shift+P" : "查询面板 Option+Z · 截图 Option+S · 同传 Option+T · 发音 Command+Shift+P"
 }
 final class GlobalHotKeys {
     private var references: [EventHotKeyRef] = []
@@ -25,6 +25,7 @@ final class GlobalHotKeys {
         }, 1, &spec, context, &handler)
         guard installed == noErr else { throw AppFailure("快捷键事件监听注册失败（\(installed)）") }
         for (index, key) in [Shortcut.panel, Shortcut.selection, Shortcut.screenshot, Shortcut.liveCaption].enumerated() {
+            if key == Shortcut.selection && !BuildCapabilities.shortcutSelection { continue }
             var reference: EventHotKeyRef?
             let code = RegisterEventHotKey(key, Shortcut.modifiers, EventHotKeyID(signature: 0x4D54524E, id: UInt32(index + 1)), GetApplicationEventTarget(), 0, &reference)
             guard code == noErr, let reference else { throw AppFailure("快捷键注册失败（\(code)），可能已被其他 App 占用") }

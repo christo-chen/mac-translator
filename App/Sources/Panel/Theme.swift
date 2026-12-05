@@ -212,6 +212,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+#if !APP_STORE
 /// Structured display of a system Oxford dictionary entry (see OxfordFormatter).
 struct OxfordView: View {
     let raw: String
@@ -243,6 +244,7 @@ struct OxfordView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+#endif
 
 
 #if DEBUG

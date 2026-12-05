@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 
-private final class ProxyFixtureNetwork: NetworkTransport, @unchecked Sendable {
+final class ProxyFixtureNetwork: NetworkTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var saved: [URLRequest] = []
     let respond: @Sendable (URLRequest) throws -> [NetworkEvent]
@@ -171,12 +171,20 @@ private final class ProxyFixtureState: @unchecked Sendable {
                 for _ in 0..<2000 { if condition() { return };try await Task.sleep(nanoseconds: 2_000_000) }
                 XCTFail("proxy path-count fixture timed out")
             }
+            #if !APP_STORE
             let settings = SettingsModel(cache: nil,dictionaryStatus: SystemDictionaryStatus { [] },engine: engine)
+            #else
+            let settings = SettingsModel(cache: nil,engine: engine)
+            #endif
             let controller = SettingsWindowController(model: settings)
             // Match AppDelegate: create the settings window, but never show it.
             try await settle { settings.aiQuota != nil }
             XCTAssertEqual(count("/v1/quota"),1);XCTAssertEqual(count("/v1/chat"),0)
+            #if !APP_STORE
             let query = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(disabled: true),deepSeek: engine,english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),dictionaryStatus: SystemDictionaryStatus { [] },keyProvider: { "" })
+            #else
+            let query = QueryModel(dictionary: try LocalTests().dictionary(),deepSeek: engine,keyProvider: { "" })
+            #endif
             for (index,sentence) in ["Please close the window.","Please open the door."].enumerated() {
                 query.acceptUserText(sentence)
                 try await Task.sleep(nanoseconds: 30_000_000)

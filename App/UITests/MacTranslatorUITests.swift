@@ -21,7 +21,16 @@ import AppKit
         continueAfterFailure = false
         root = FileManager.default.temporaryDirectory.appendingPathComponent("MacTranslatorUITest-"+UUID().uuidString,isDirectory: true)
         try FileManager.default.createDirectory(at: root,withIntermediateDirectories: true)
+        #if APP_STORE
+        app = XCUIApplication()
+        let unavailable = ["testUpdateNoticeIgnoreAndManualCheckResults", "testMenuFeaturesEscapeFocusAndSelectAll",
+                           "testWordDetailPhraseAutomaticAIAndBackStack", "testSystemDictionarySettingsShowsFixedDisabledStates",
+                           "testDictionaryRecommendationDismissalSurvivesRelaunch", "testRecommendationOnlyEmptyMenuAndGoKeepsCard",
+                           "testOxfordChineseWord"]
+        if unavailable.contains(where: name.contains) { throw XCTSkip("本用例依赖 GitHub 版的划词开关、系统词典或更新服务") }
+        #else
         app = XCUIApplication(bundleIdentifier: "com.cwz.mac-translator")
+        #endif
     }
     override func tearDownWithError() throws {
         // Restore user clipboard before any UI query can fail during teardown.
@@ -45,6 +54,9 @@ import AppKit
         if forceMacOS26Paths { app.launchArguments.append("-ForceMacOS26Paths") }
         if fundingNotice { app.launchArguments.append("-UITestFundingNotice") }
         app.launchEnvironment["DEEPSEEK_API_KEY"] = "" // Test mode also never reads environment secrets/keychain.
+        #if APP_STORE
+        if scenario != "proxy-consent" && scenario != "store-settings" { app.launchArguments.append("-UITestConsentAccepted") }
+        #endif
         app.launch()
         XCTAssertTrue(controls.waitForExistence(timeout: 10),"测试控制窗口未出现；检查启动日志与临时目录")
         XCTAssertEqual(read("launch.json")["application_identity"] as? String,"regular")
@@ -680,6 +692,84 @@ import AppKit
     }
     func testLightAppearanceSnapshots() { appearanceSnapshots("light") }
     func testDarkAppearanceSnapshots() { appearanceSnapshots("dark") }
+    #if APP_STORE
+    func testAppStoreEmptyPanel() {
+        launch(dictionaryRecommendation: true)
+        openPanel()
+        XCTAssertTrue(element("panel.pin", in: panel).exists)
+        XCTAssertFalse(element("panel.selection", in: panel).exists)
+        XCTAssertFalse(element("dictionary.recommendation", in: panel).exists)
+    }
+
+    func testAppStorePrivacySettings() {
+        launch(scenario: "store-settings")
+        openPanel()
+        element("panel.action.gearshape", in: panel).click()
+        let settings = window("settings.window")
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.privacy", in: settings).exists)
+        XCTAssertFalse(element("settings.dictionaries", in: settings).exists)
+        XCTAssertFalse(element("settings.updates.check", in: settings).exists)
+        XCTAssertFalse(settings.staticTexts["系统词典"].exists)
+        XCTAssertFalse(settings.staticTexts["更新"].exists)
+    }
+
+    func testAppStoreConsentDeclineThenAgree() {
+        launch(scenario: "proxy-consent")
+        openPanel()
+        XCTAssertFalse(element("consent.agree").exists)
+        setText(sentence)
+        field.typeKey(.return, modifierFlags: [])
+        let decline = element("consent.decline")
+        XCTAssertTrue(decline.waitForExistence(timeout: 5))
+        XCTAssertEqual(requestCount(), 0)
+        decline.click()
+        let review = element("consent.review", in: panel)
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("query.status", in: panel).shownText.contains("使用 AI 前需要先同意数据说明"))
+        XCTAssertEqual(requestCount(), 0)
+        review.click()
+        element("consent.agree").click()
+        waitForTranslation()
+        XCTAssertEqual(proxyRequestCount("/v1/chat"), 1)
+    }
+
+    func testCopyPrivacyPolicyKeepsDisclosureOpenAndEscapeEndsRequest() throws {
+        launch(scenario: "proxy-consent")
+        openPanel()
+        setText(sentence)
+        field.typeKey(.return, modifierFlags: [])
+        let copy = element("consent.copyPolicy"), agree = element("consent.agree")
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        try preserveClipboard()
+        copy.click()
+        ownedClipboardChange()
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "https://github.com/christo-chen/mac-translator/blob/main/PRIVACY.md")
+        XCTAssertTrue(agree.isHittable)
+        XCTAssertTrue(element("consent.decline").isHittable)
+        XCTAssertEqual(requestCount(), 0)
+        app.typeKey(.escape, modifierFlags: [])
+        let review = element("consent.review", in: panel)
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.isEnabled)
+        XCTAssertTrue(element("query.status", in: panel).shownText.contains("使用 AI 前需要先同意数据说明"))
+        XCTAssertEqual(requestCount(), 0)
+        review.click()
+        XCTAssertTrue(agree.waitForExistence(timeout: 5))
+        agree.click()
+        waitForTranslation()
+        XCTAssertEqual(proxyRequestCount("/v1/chat"), 1)
+    }
+
+    func testAppStoreTextServiceShowsResult() {
+        launch()
+        element("test.selectionService", in: controls).click()
+        let result = window("panel.result")
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("query.word.commit", in: result).waitForExistence(timeout: 5))
+    }
+    #endif
+
     private func appearanceSnapshots(_ appearance: String) {
         launch(appearance: appearance); openPanel(); shot(appearance+"-empty-panel",panel)
         query("duplicates",word: "duplicate"); shot(appearance+"-dictionary-result",panel)

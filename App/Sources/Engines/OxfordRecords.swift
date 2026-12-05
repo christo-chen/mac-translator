@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 import CoreServices
 import Darwin
@@ -104,3 +105,4 @@ final class OxfordSystemRecords {
         }
     }
 }
+#endif

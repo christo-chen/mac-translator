@@ -11,10 +11,10 @@ import SwiftUI
     private let engine: DeepSeekEngine
     private let cache: TranslationCache?
     private let users: UserStore?
-    private let keyProvider: () throws -> String
+    private let keyProvider: @Sendable () throws -> String
     private var task: Task<Void,Never>?
     private var generation = UUID()
-    init(engine: DeepSeekEngine,cache: TranslationCache?,users: UserStore?,keyProvider: @escaping () throws -> String = { try KeyStore.read() ?? "" }) {
+    init(engine: DeepSeekEngine,cache: TranslationCache?,users: UserStore?,keyProvider: @escaping @Sendable () throws -> String = { try KeyStore.read() ?? "" }) {
         self.engine = engine; self.cache = cache; self.users = users; self.keyProvider = keyProvider
     }
     func shown() { engine.prewarm() }
@@ -32,7 +32,7 @@ import SwiftUI
                     output = saved; isLoading = false; notice = "来自缓存"
                     try await record(text,saved); return
                 }
-                let secret = try keyProvider()
+                let secret = try await KeyStore.keyForAI(using: keyProvider)
                 for try await chunk in engine.stream(messages: TranslationPrompt.messages(text,direction: direction),key: secret) {
                     guard !Task.isCancelled,ticket == generation else { return }; output += chunk
                 }

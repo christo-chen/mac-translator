@@ -17,6 +17,9 @@ private struct CaptionRenderPreference: PreferenceKey {
 }
 struct CaptionView: View {
     @ObservedObject var model: CaptionModel
+    #if APP_STORE
+    @ObservedObject private var consent = AIConsent.shared
+    #endif
     var end: () -> Void
     var fake: Bool
     @StateObject private var state = CaptionViewState()
@@ -53,6 +56,9 @@ struct CaptionView: View {
                 HStack {
                     Text(model.notice).lineLimit(2).font(Theme.font(Theme.caption)).foregroundStyle(Theme.muted).accessibilityIdentifier("caption.notice")
                     if let url = model.serviceError?.privacyURL { Button("打开系统设置") { NSWorkspace.shared.open(url) } }
+                    #if APP_STORE
+                    ConsentReviewButton(message: model.notice) { model.notice = "" }
+                    #endif
                     if model.serviceError == .speechDownload { Button("下载语音模型") { if fake { model.notice = "测试模型已就绪" } else { model.downloadSpeech() } } }
                     if model.serviceError == .translationDownload && !model.temporaryNeedsDownload {
                         Button("下载翻译语言包",action: downloadTranslation)
@@ -61,6 +67,12 @@ struct CaptionView: View {
             }
         }.padding(Theme.compact).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topLeading).foregroundStyle(Theme.ink).background(Theme.paper).padding(Theme.border).background(Theme.paper)
             .overlay { Rectangle().strokeBorder(Theme.ink,lineWidth: Theme.border).allowsHitTesting(false) }
+            #if APP_STORE
+            .onChange(of: consent.declined) { _, declined in
+                // A subtitle's refinement deadline may expire while the disclosure is open.
+                if declined && model.engine == .deepSeek { model.notice = AIConsentRequired.message }
+            }
+            #endif
             .onPreferenceChange(CaptionRenderPreference.self) { parts in
                 let revision = model.displayRevision
                 guard !parts.isEmpty,parts.allSatisfy({ $0.revision == revision }) else { return }

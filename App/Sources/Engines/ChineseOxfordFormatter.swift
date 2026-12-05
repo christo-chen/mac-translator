@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 enum ChineseOxfordFormatter {
@@ -48,3 +49,4 @@ enum ChineseOxfordFormatter {
         finish(); return Entry(headword: headword,pinyin: pinyin,blocks: blocks)
     }
 }
+#endif

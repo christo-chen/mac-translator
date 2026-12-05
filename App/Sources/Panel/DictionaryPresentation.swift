@@ -95,6 +95,7 @@ enum DictionaryPresentation {
     }
 }
 
+#if !APP_STORE
 /// Turns the system Oxford Chinese–English dictionary's plain-text entry (one long line such as
 /// "what | BrE wɒt, AmE … | A. pronoun ① (in direct …) 什么 ▸ what is happening? 出什么事了？ ▸ …")
 /// into structured blocks: pronunciation, part of speech, numbered senses and examples.
@@ -168,3 +169,4 @@ enum OxfordFormatter {
         return blocks.isEmpty ? [.text(flat)] : blocks
     }
 }
+#endif

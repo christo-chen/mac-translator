@@ -4,7 +4,11 @@ import Foundation
 @MainActor final class InteractionTests: XCTestCase {
     func testOCRSourceAppearsOnlyInEditorAndKeepsTranslationAndCacheInput() async throws {
         let mock = MockNetwork(MockNetwork.good), cache = try TranslationCache(path: testDatabasePath())
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/ecdict.sqlite").path),oxford: OxfordDictionary(disabled: true),deepSeek: DeepSeekEngine(transport: mock),cache: cache,keyProvider: { "test-placeholder" })
+        #else
+        let model = QueryModel(dictionary: try LocalDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/ecdict.sqlite").path),deepSeek: DeepSeekEngine(transport: mock),cache: cache,keyProvider: { "test-placeholder" })
+        #endif
         let source = "This screenshot contains a complete English sentence."
         model.receiveOCR(source)
         XCTAssertEqual(model.searchFieldText,""); XCTAssertEqual(model.ocrOriginal,source); XCTAssertEqual(model.text,source)
@@ -56,7 +60,11 @@ import Foundation
     }
     func testManualSentenceWaitsForEnterAndHideCancels() async throws {
         let mock = MockNetwork([.response(200,"text/event-stream")], hold: true)
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #endif
         model.text = "This is a sentence with several words"; model.changed()
         try await Task.sleep(nanoseconds: 20_000_000); XCTAssertEqual(mock.requestCount, 0)
         model.submit(); try await waitFor { mock.requestCount == 1 }
@@ -64,7 +72,11 @@ import Foundation
     }
     func testInputChangeDiscardsOldStreamAndAutomaticSelectionStarts() async throws {
         let mock = MockNetwork([.response(200,"text/event-stream"), .data(Data(MockNetwork.content("旧结果").utf8))], hold: true)
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #endif
         model.receive("This is a sentence with several words")
         try await waitFor { model.translation == "旧结果" }
         model.text = "duplicate"; model.changed(); try await waitFor { !model.result.isEmpty }
@@ -73,7 +85,11 @@ import Foundation
     }
     func testChineseOxfordMissWaitsForEnter() async throws {
         let mock = MockNetwork(MockNetwork.good)
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), deepSeek: DeepSeekEngine(transport: mock), keyProvider: { "test-placeholder" })
+        #endif
         model.text = "新造词"; model.changed(); try await waitFor { model.status == "未收录" }
         XCTAssertTrue(model.chineseCandidates.isEmpty);XCTAssertTrue(model.cedictEntries.isEmpty)
         XCTAssertEqual(mock.requestCount, 0); model.submit(); try await waitFor { !model.translation.isEmpty && !model.isLoading }
@@ -84,13 +100,21 @@ import Foundation
         let text = "This is a sentence with several words"
         try await cache.put(CacheKey(text: text, direction: .toChinese), value: "缓存译文")
         let mock = MockNetwork(MockNetwork.good)
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), deepSeek: DeepSeekEngine(transport: mock), cache: cache, keyProvider: { "test-placeholder" })
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), deepSeek: DeepSeekEngine(transport: mock), cache: cache, keyProvider: { "test-placeholder" })
+        #endif
         model.receive(text); try await waitFor { model.translation == "缓存译文" && !model.isLoading }
         XCTAssertEqual(mock.requestCount, 0); XCTAssertEqual(model.status, "来自缓存"); model.hide()
     }
     func testCandidateEnterCountsAsSubmittedHistory() async throws {
         let store = try UserStore(path: testDatabasePath())
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), userStore: store)
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), userStore: store)
+        #endif
         model.text = "apple"; model.changed(); try await waitFor { model.candidates.contains("apple") }
         model.selectedCandidate = try XCTUnwrap(model.candidates.firstIndex(of: "apple"))
         XCTAssertTrue(model.chooseCandidate()); try await waitFor { model.result.entries.first?.word == "apple" }
@@ -98,7 +122,11 @@ import Foundation
     }
     func testDebouncedHistoryAndImmediateSubmit() async throws {
         let store = try UserStore(path: testDatabasePath())
+        #if !APP_STORE
         let model = QueryModel(dictionary: try LocalTests().dictionary(), oxford: OxfordDictionary(disabled: true), userStore: store)
+        #else
+        let model = QueryModel(dictionary: try LocalTests().dictionary(), userStore: store)
+        #endif
         model.text = "app"; model.changed(); try await waitFor { !model.result.isEmpty }
         model.text = "apple"; model.changed(); try await waitFor { model.result.entries.first?.word == "apple" }
         let before = try await store.history(); XCTAssertTrue(before.isEmpty)

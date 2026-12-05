@@ -10,6 +10,7 @@ enum EnglishDictionaryFormatter {
         let name: String
         let senses: [Sense]
     }
+    #if !APP_STORE
     static func parts(_ raw: String) -> [Part] {
         var body = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let pronunciation = body.components(separatedBy: " | ")
@@ -39,6 +40,7 @@ enum EnglishDictionaryFormatter {
             return Part(name: ns.substring(with: match.range(at: 1)),senses: senses(ns.substring(with: NSRange(location: start,length: end-start))))
         }
     }
+    #endif
 }
 
 enum ThesaurusFormatter {
@@ -48,6 +50,7 @@ enum ThesaurusFormatter {
         let sense: String
         let words: [String]
     }
+    #if !APP_STORE
     static func groups(_ raw: String) -> [Group] {
         let body = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let pieces = body.components(separatedBy: try! NSRegularExpression(pattern: "\\s+[1-9][0-9]?\\s+"))
@@ -65,6 +68,7 @@ enum ThesaurusFormatter {
             return unique.isEmpty ? nil : Group(sense: sense,words: Array(unique.prefix(wordsPerGroup)))
         }.prefix(groupLimit).map { $0 }
     }
+    #endif
 }
 
 private extension String {
@@ -88,9 +92,11 @@ enum PhraseExamples {
         var seen = Set<String>()
         return tokens(phrase).filter { !stopwords.contains($0) && seen.insert($0).inserted }
     }
+    #if !APP_STORE
     static func allExamples(_ raw: String) -> [String] {
         OxfordFormatter.blocks(raw,exampleLimit: .max).compactMap { if case .example(let value) = $0 { return value }; return nil }
     }
+    #endif
     static func matching(_ examples: [String], phrase: String, forms: [String: Set<String>]) -> [String] {
         // Keep repeated content words for matching, even though core-word links are unique.
         let wanted = tokens(phrase).filter { !stopwords.contains($0) }

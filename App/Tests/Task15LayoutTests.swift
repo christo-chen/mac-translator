@@ -5,7 +5,11 @@ import SwiftUI
 @MainActor final class Task15LayoutTests: XCTestCase {
     private func measure(_ word: String,stress: Bool) async throws -> [String:CGRect] {
         let dictionary = try LocalDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/ecdict.sqlite").path)
+        #if !APP_STORE
         let model = QueryModel(dictionary: dictionary,oxford: OxfordDictionary(disabled: true),english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),wordnet: WordNetDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/wordnet.sqlite").path),keyProvider: { "" })
+        #else
+        let model = QueryModel(dictionary: dictionary,wordnet: WordNetDictionary(path: LocalTests.appRoot.appendingPathComponent("Resources/wordnet.sqlite").path),keyProvider: { "" })
+        #endif
         model.text = word;model.changed();try await DetailTests().waitFor { !model.result.isEmpty };model.confirm()
         try await DetailTests().waitFor { model.detail?.offlineRevision == 1 }
         model.expandedDiagnosticSections = ["英英释义"]
@@ -26,6 +30,7 @@ import SwiftUI
         model.hide();panel.window.orderOut(nil);panel.window.contentView = nil
         return frames
     }
+    #if !APP_STORE
     func testChineseOxfordIsAbsentFromPanelAndDetailFitsWidth() async throws {
         let model = QueryModel(dictionary: try LocalTests().dictionary(),oxford: OxfordDictionary(fixtures: UITestDictionaryFixtures.bilingual),english: OxfordDictionary(disabled: true),thesaurus: OxfordDictionary(disabled: true),keyProvider: { "" })
         model.text = "苹果";model.changed();try await DetailTests().waitFor { !model.chineseCandidates.isEmpty }
@@ -45,6 +50,7 @@ import SwiftUI
         XCTAssertGreaterThan(section.width,0);XCTAssertGreaterThan(section.height,0)
         XCTAssertGreaterThanOrEqual(section.minX,0);XCTAssertLessThanOrEqual(section.maxX,PanelGeometry.width)
     }
+    #endif
     func testDetailMajorContainersFitPanelForSuitableCommitAndLongContent() async throws {
         var report: [[String:Any]] = []
         for (word,stress) in [("suitable",false),("commit",false),("appropriate",false),("suitable",true)] {

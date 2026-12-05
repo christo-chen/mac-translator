@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AppKit
 import ApplicationServices
 import OSLog
@@ -213,3 +214,4 @@ actor SystemDictionarySettingsAccess: DictionarySettingsAccess {
         if let reason { Self.logger.notice("guide_stage=\(reason.rawValue,privacy: .public)") }
     }
 }
+#endif

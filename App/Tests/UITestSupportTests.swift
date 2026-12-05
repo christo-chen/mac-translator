@@ -18,6 +18,9 @@ final class UITestSupportTests: XCTestCase {
         XCTAssertEqual(manifest["production_identity"] as? String,"accessory")
         XCTAssertEqual(manifest["keychain"] as? String,"disabled")
     }
+    #if APP_STORE
+    @MainActor
+    #endif
     func testFakeStreamNoPrewarmAndRequestCounting() async throws {
         let value = try environment(), transport = UITestTransport(environment: value), engine = DeepSeekEngine(transport: transport)
         engine.prewarm()

@@ -51,7 +51,15 @@ final class DeepSeekEngine: TranslationEngine, @unchecked Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "thinking": ["type": "disabled"], "stream": true, "temperature": 0, "max_tokens": 8192, "messages": messageObjects])
         return request
     }
-    func prewarm() { transport.prewarm() }
+    #if APP_STORE
+    @MainActor
+    #endif
+    func prewarm() {
+        #if APP_STORE
+        guard AIConsent.shared.accepted else { return }
+        #endif
+        transport.prewarm()
+    }
     func requireService(key: String) throws { if key.isEmpty && proxy == nil { throw DeepSeekFailure.missingKey } }
     func stream(messages: [ChatMessage], key: String,purpose: AIPurpose = .translate,context: AIRequestContext = AIRequestContext()) -> AsyncThrowingStream<String, Error> {
         let timing = StreamTiming()
@@ -62,10 +70,14 @@ final class DeepSeekEngine: TranslationEngine, @unchecked Sendable {
                 defer { ProcessInfo.processInfo.endActivity(activity) }
                 do {
                     let usingProxy = key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    #if APP_STORE
+                    try await AIConsent.shared.require()
+                    try requireService(key: key)
+                    #endif
                     let request: URLRequest
                     if usingProxy {
                         guard let proxy else { throw DeepSeekFailure.missingKey }
-                        request = try proxy.chat(messages: messages,purpose: purpose,context: context)
+                        request = try await proxy.chat(messages: messages,purpose: purpose,context: context)
                     } else { request = try Self.request(messages: messages,key: key) }
                     timing.prepared()
                     let gate = FirstContentGate()
@@ -122,6 +134,9 @@ final class DeepSeekEngine: TranslationEngine, @unchecked Sendable {
                     onTiming?(timing.snapshot()); continuation.finish()
                 } catch {
                     onTiming?(timing.snapshot())
+                    #if APP_STORE
+                    if error is AIConsentRequired { continuation.finish(throwing: error); return }
+                    #endif
                     if Task.isCancelled || error is CancellationError { continuation.finish(throwing: DeepSeekFailure.cancelled) }
                     else if let proxyError = error as? AIProxyFailure { proxy?.record(proxyError);continuation.finish(throwing: proxyError) }
                     else if let known = error as? DeepSeekFailure { continuation.finish(throwing: known) }
@@ -137,7 +152,7 @@ final class DeepSeekEngine: TranslationEngine, @unchecked Sendable {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let key = try KeyStore.read() ?? ""
+                    let key = try await KeyStore.keyForAI { try KeyStore.read() ?? "" }
                     for try await text in stream(messages: messages, key: key) { continuation.yield(.text(text)) }
                     continuation.yield(.finished); continuation.finish()
                 } catch { continuation.finish(throwing: error) }

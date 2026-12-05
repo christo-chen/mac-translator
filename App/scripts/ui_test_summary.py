@@ -14,11 +14,23 @@ from collections import Counter
 IDENTITY_NOTE = '菜单栏面板相关 UI 测试在测试模式的普通 App（regular、有 Dock 图标）身份下运行，与正式版 accessory 身份不同。'
 
 
-def declared_tests(directory):
+def declared_tests(directory, configuration="Debug"):
     result = []
     for source in sorted(directory.glob('*.swift')):
         current = None
+        active = [True]
         for line in source.read_text().splitlines():
+            directive = line.strip()
+            if directive.startswith('#if '):
+                condition = directive[4:]
+                enabled = {'APP_STORE': configuration == 'AppStore', '!APP_STORE': configuration != 'AppStore'}.get(condition, True)
+                active.append(active[-1] and enabled)
+            elif directive == '#else':
+                active[-1] = active[-2] and not active[-1]
+            elif directive == '#endif':
+                active.pop()
+            if not active[-1]:
+                continue
             declaration = re.search(r'class\s+(\w+)\s*:\s*XCTestCase', line)
             if declaration:
                 current = declaration.group(1)
@@ -121,7 +133,7 @@ def counts(rows):
     return {'total': len(rows), **{key: values[key] for key in ('passed', 'failed', 'skipped', 'not_run', 'expected_failure')}}
 
 
-def summarize(app, unit_exit, ui_build_exit, ui_exit, reason, mode):
+def summarize(app, unit_exit, ui_build_exit, ui_exit, reason, mode, configuration="Debug"):
     build = app / 'build'
     log = build / 'ui-test.log'
     rows_unit = unit_results((build / 'ui-unit-tests.log').read_text(errors='replace') if (build / 'ui-unit-tests.log').exists() else '')
@@ -151,9 +163,9 @@ def summarize(app, unit_exit, ui_build_exit, ui_exit, reason, mode):
             attachments = collect_attachments(manifest, raw, build / 'ui-screenshots', build / 'ui-artifacts')
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
             infrastructure.append(str(error))
-    for case in declared_tests(app / 'Tests'):
+    for case in declared_tests(app / 'Tests', configuration):
         rows_unit.setdefault(case,dict(id=case,status='not_run',duration_seconds=None,reason='单元测试未执行（构建/运行失败），见 ui-unit-tests.log',screenshots=[]))
-    for case in declared_tests(app / 'UITests'):
+    for case in declared_tests(app / 'UITests', configuration):
         rows_ui.setdefault(case,dict(id=case,status='not_run',duration_seconds=None,reason=reason or 'UI 测试未执行或未返回结果，见 ui-test.log',screenshots=[]))
     for row in rows_unit.values():
         row['suite'] = 'unit'
@@ -174,7 +186,7 @@ def summarize(app, unit_exit, ui_build_exit, ui_exit, reason, mode):
     result_ok = bool(unit) and bool(ui) and all(r['status'] in ('passed','skipped','expected_failure') for r in unit+ui)
     success = execution_ok and result_ok and not infrastructure
     value = dict(schema_version=1,overall_result='passed' if success else 'failed_or_incomplete',overall_exit_code=0 if success else 1,
-                 application_identity='regular',production_identity='accessory',menu_panel_identity_note=IDENTITY_NOTE,mode=mode,
+                 application_identity='regular',production_identity='accessory',menu_panel_identity_note=IDENTITY_NOTE,mode=mode,configuration=configuration,
                  unit=dict(exit_code=unit_exit,counts=counts(unit)),ui=dict(build_exit_code=ui_build_exit,exit_code=ui_exit,not_run_reason=reason or None,counts=counts(ui)),
                  counts=counts(unit+ui),tests=unit+ui,infrastructure_errors=infrastructure,
                  files=dict(log=str(log),unit_log=str(build/'ui-unit-tests.log'),result_bundle=str(bundle) if bundle.exists() else None,screenshots=str(build/'ui-screenshots')))
@@ -190,8 +202,9 @@ def main():
     parser.add_argument('--ui-exit',type=int)
     parser.add_argument('--ui-reason',default='')
     parser.add_argument('--mode',default='execute')
+    parser.add_argument("--configuration", choices=["Debug", "AppStore"], default="Debug")
     args=parser.parse_args()
-    result=summarize(args.app_dir.resolve(),args.unit_exit,args.ui_build_exit,args.ui_exit,args.ui_reason,args.mode)
+    result=summarize(args.app_dir.resolve(),args.unit_exit,args.ui_build_exit,args.ui_exit,args.ui_reason,args.mode,args.configuration)
     c=result['counts']
     print(f"总计 {c['total']}：通过 {c['passed']}，失败 {c['failed']}，跳过 {c['skipped']}，未运行 {c['not_run']}")
     print('结果：'+str(args.app_dir.resolve()/'build/ui-test-summary.json'))

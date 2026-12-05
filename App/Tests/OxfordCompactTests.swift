@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 import SwiftUI
 import AppKit
@@ -196,3 +197,4 @@ private final class CompactCalls: @unchecked Sendable {
         XCTAssertTrue(english.contains("DictionaryRecommendationPolicy.shouldShow"))
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import XCTest
 import CoreGraphics
 
@@ -74,3 +75,4 @@ private actor SearchFixture: DictionarySettingsAccess {
         XCTAssertThrowsError(try DictionarySearchInput.send("牛津",pid: 0,validate: {},post: { _,_ in XCTFail("No event may go to an unspecified process") }))
     }
 }
+#endif

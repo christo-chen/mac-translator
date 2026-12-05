@@ -36,6 +36,8 @@ xattr -dr com.apple.quarantine "/Applications/MacTranslator.app"
 
 ### AI 与隐私
 
+两种版本的数据处理、保留期限和联系方式见[隐私政策](PRIVACY.md)。
+
 自动检查更新会访问 GitHub 公开接口，可在设置中关闭。
 
 发布版本未填自己的 API Key 时，AI 相关文字经开发者的中转服务发送给 DeepSeek；中转不记录请求或回复内容。免费服务按 UTC 日计量：同传精修每天 60 分钟、文档每天 10 份；每设备每分钟最多 50 次请求，开发者全局日预算耗尽后暂停，次日恢复。保守预算预占可能提前暂停，同传精修额度耗尽后自动用苹果翻译。
@@ -116,6 +118,8 @@ Accessibility is used for selection translation and dictionary setup guidance; S
 Enable the system Oxford dictionaries once in Apple's Dictionary app; the app includes guidance. ECDICT, Open English WordNet and CC-CEDICT provide offline alternatives. Oxford dictionary data and original exports are absent from this repository and release bundle; tests use authored synthetic examples.
 
 ### AI and privacy
+
+For data handling, retention and contact information for both editions, see the [privacy policy](PRIVACY.md).
 
 Automatic update checks contact the public GitHub API and can be turned off in Settings.
 

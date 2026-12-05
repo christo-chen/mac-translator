@@ -1,3 +1,4 @@
+#if !APP_STORE
 import CoreGraphics
 import Carbon
 import Foundation
@@ -42,3 +43,4 @@ struct DictionarySearchSnapshot: Equatable,Sendable {
         matches(search) && (rows != before.rows || before.matches(search))
     }
 }
+#endif

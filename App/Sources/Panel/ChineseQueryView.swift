@@ -21,6 +21,7 @@ struct ChineseWordRows: View {
         }
     }
 }
+#if !APP_STORE
 struct ChineseOxfordView: View {
     let raw: String
     var exampleLimit = OxfordFormatter.examplesPerSense
@@ -175,6 +176,7 @@ struct OxfordRecordsView: View {
         return result
     }
 }
+#endif
 struct ChineseQueryResults: View {
     @ObservedObject var model: QueryModel
     var body: some View {
@@ -188,7 +190,9 @@ struct ChineseQueryResults: View {
             VStack(alignment: .leading,spacing: Theme.compact) {
                 SectionLabel("汉英释义")
                 CEDICTView(entries: model.cedictEntries,collected: model.cedictWords,identifier: "query.cedict",open: model.openDetail)
+                #if !APP_STORE
                 if !model.allDictionariesAvailable { OpenDictionaryHint(open: { model.openDictionarySettings?() }) }
+                #endif
             }.padding(Theme.padding)
         }
         if !model.chineseCandidates.isEmpty || !model.cedictEntries.isEmpty {

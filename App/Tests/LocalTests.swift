@@ -48,11 +48,13 @@ final class LocalTests: XCTestCase {
         let percent = try await db.candidates("a%b")
         XCTAssertTrue(percent.allSatisfy { $0.lowercased().hasPrefix("a%b") })
     }
+    #if !APP_STORE
     func testUnavailableOxfordDoesNotAffectLocal() async throws {
         let db = try dictionary(), oxford = OxfordDictionary(disabled: true)
         let result = try await db.lookup("duplicate"), extra = await oxford.definition("duplicate")
         XCTAssertNil(extra); XCTAssertFalse(result.isEmpty)
     }
+    #endif
     func testFallbackRules() {
         XCTAssertTrue(TextRouter.canTranslateMiss("unknown phrase", result: .empty, oxford: nil))
         XCTAssertTrue(TextRouter.canTranslateMiss("zzzzunknown", result: .empty, oxford: nil))
